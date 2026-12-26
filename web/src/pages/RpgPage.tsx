@@ -16,6 +16,7 @@ import {
   Vote,
 } from 'lucide-react';
 import { RarityBadge } from '../components/RarityBadge';
+import { RpgDivider, RpgFrame, RpgSectionHeader } from '../components/RpgFrame';
 import {
   api,
   formatGlaci,
@@ -190,7 +191,7 @@ export function RpgPage({ onPurseUpdated, onToast }: RpgPageProps) {
     try {
       const res = await api.voteArchon(candidateId);
       setArchonCycle((prev) => (prev ? { ...prev, candidates: res.candidates } : prev));
-      onToast('Vot Înregistrat', 'Votul tău pentru Consiliul de Gheață a fost salvat!', 'success');
+      onToast('Vot Înregistrat', 'Sigiliul tău pentru Consiliul de Gheață a fost depus!', 'success');
     } catch (err) {
       onToast('Consiliul de Gheață', getErrorMessage(err), 'error');
     } finally {
@@ -219,6 +220,13 @@ export function RpgPage({ onPurseUpdated, onToast }: RpgPageProps) {
 
   return (
     <div className="space-y-6">
+      <RpgSectionHeader
+        eyebrow="Cronică & Expediții"
+        title="Sala Eroilor"
+        subtitle="Forgerii elementale, contracte de vânătoare, alegerea Archonului și cronica sezonului"
+        icon={<Swords className="h-5 w-5" />}
+      />
+
       {/* Sub-tabs */}
       <div className="flex flex-wrap gap-2">
         {(
@@ -236,13 +244,9 @@ export function RpgPage({ onPurseUpdated, onToast }: RpgPageProps) {
               key={tab.id}
               type="button"
               onClick={() => setSubTab(tab.id)}
-              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
-                active
-                  ? 'border border-[#64DFDF]/50 bg-[#64DFDF]/15 text-[#64DFDF] shadow-aurora'
-                  : 'border border-white/10 bg-[#071426]/60 text-[#94A3B8] hover:text-white'
-              }`}
+              className={active ? 'rpg-subtab-active' : 'rpg-subtab'}
             >
-              <Icon className="h-4 w-4" />
+              <Icon className="h-3.5 w-3.5" />
               {tab.label}
             </button>
           );
@@ -251,7 +255,7 @@ export function RpgPage({ onPurseUpdated, onToast }: RpgPageProps) {
 
       {/* 1. EXTRACTOARE ELEMENTALE */}
       {subTab === 'extractors' && (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
           {extractors.map((ext) => {
             const storagePct = Math.min(
               100,
@@ -263,51 +267,63 @@ export function RpgPage({ onPurseUpdated, onToast }: RpgPageProps) {
             );
             const busy = extBusyId === ext.id;
             return (
-              <div key={ext.id} className="glass-card p-5 space-y-4">
-                <div className="flex items-start justify-between">
+              <RpgFrame key={ext.id} className="space-y-4 p-5">
+                <div className="flex items-start justify-between gap-2">
                   <div>
-                    <span className="text-[11px] font-mono uppercase text-[#64DFDF]">
+                    <span className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#7CC6FE]">
                       Slot #{ext.slotIndex}
                     </span>
-                    <h3 className="font-display text-lg font-bold text-white">{ext.name}</h3>
-                    <p className="text-xs text-[#94A3B8]">
-                      Produce <strong className="text-white">{ext.itemName}</strong> ·{' '}
-                      <span className="num text-[#64FFDA]">{ext.ratePerHour}/h</span>
+                    <h3 className="mt-0.5 font-display text-lg font-bold tracking-wide text-[#EAE6DC]">
+                      {ext.name}
+                    </h3>
+                    <p className="text-xs text-[#9EA8B8]">
+                      Extrage <strong className="text-[#EAE6DC]">{ext.itemName}</strong> ·{' '}
+                      <span className="font-semibold text-[#62C79D] num">{ext.ratePerHour}/h</span>
                     </p>
                   </div>
-                  <span className="rounded-full border border-[#FFD580]/40 bg-[#FFD580]/10 px-2.5 py-0.5 text-xs font-bold text-[#FFD580] num">
+                  <span className="shrink-0 rounded-[2px] border border-[#D4AF37]/55 bg-[#2A2210] px-2.5 py-0.5 font-display text-[11px] font-bold tracking-wider text-[#F3D58D] num">
                     Niv. {ext.level}
                   </span>
                 </div>
 
-                <div className="space-y-2.5 text-xs">
+                <RpgDivider />
+
+                <div className="space-y-3 text-xs">
                   <div>
-                    <div className="mb-1 flex justify-between num">
-                      <span className="text-[#94A3B8]">Depozit</span>
-                      <span className="text-white">
+                    <div className="mb-1.5 flex justify-between num">
+                      <span className="font-display text-[10px] font-bold uppercase tracking-[0.12em] text-[#9EA8B8]">
+                        Depozit
+                      </span>
+                      <span className="font-semibold text-[#EAE6DC]">
                         {ext.storedQty} / {ext.maxStorage}
                       </span>
                     </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-[#020810]">
+                    <div className="rpg-bar-track">
                       <div
-                        className="h-full rounded-full bg-gradient-to-r from-[#64DFDF] to-[#64FFDA]"
+                        className="rpg-bar-frost h-full transition-all duration-300"
                         style={{ width: `${storagePct}%` }}
                       />
                     </div>
                   </div>
 
                   <div>
-                    <div className="mb-1 flex justify-between num">
-                      <span className="text-[#94A3B8]">Combustibil</span>
-                      <span className={fuelPct < 20 ? 'text-[#FF5E7E]' : 'text-[#FFD580]'}>
+                    <div className="mb-1.5 flex justify-between num">
+                      <span className="font-display text-[10px] font-bold uppercase tracking-[0.12em] text-[#9EA8B8]">
+                        Combustibil
+                      </span>
+                      <span
+                        className={`font-semibold ${
+                          fuelPct < 20 ? 'text-[#E36875]' : 'text-[#F3D58D]'
+                        }`}
+                      >
                         {Math.floor(ext.fuelSecondsRemaining / 3600)}h{' '}
                         {Math.floor((ext.fuelSecondsRemaining % 3600) / 60)}m
                       </span>
                     </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-[#020810]">
+                    <div className="rpg-bar-track">
                       <div
-                        className={`h-full rounded-full ${
-                          fuelPct < 20 ? 'bg-[#FF5E7E]' : 'bg-[#FFD580]'
+                        className={`h-full transition-all duration-300 ${
+                          fuelPct < 20 ? 'rpg-bar-crimson' : 'rpg-bar-gold'
                         }`}
                         style={{ width: `${fuelPct}%` }}
                       />
@@ -315,12 +331,12 @@ export function RpgPage({ onPurseUpdated, onToast }: RpgPageProps) {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-2 pt-1">
                   <button
                     type="button"
                     disabled={busy || ext.storedQty <= 0}
                     onClick={() => handleExtractorAction(ext, 'collect')}
-                    className="btn-aurora text-xs py-2"
+                    className="rpg-btn-frost py-2 text-[11px]"
                   >
                     <PackageCheck className="h-3.5 w-3.5" />
                     Colectează
@@ -329,33 +345,33 @@ export function RpgPage({ onPurseUpdated, onToast }: RpgPageProps) {
                     type="button"
                     disabled={busy || ext.storedQty <= 0}
                     onClick={() => handleExtractorAction(ext, 'collect_sell')}
-                    className="btn-gold text-xs py-2"
+                    className="rpg-btn-gold py-2 text-[11px]"
                   >
                     <Coins className="h-3.5 w-3.5" />
-                    Vinde Instant
+                    Vinde
                   </button>
                   <button
                     type="button"
                     disabled={busy}
                     onClick={() => handleExtractorAction(ext, 'refuel')}
-                    className="btn-ghost text-xs py-2"
+                    className="rpg-btn-iron py-2 text-[10px]"
                   >
-                    <Fuel className="h-3.5 w-3.5 text-[#FFD580]" />
+                    <Fuel className="h-3.5 w-3.5 text-[#D4AF37]" />
                     Fuel ({formatGlaci(ext.fuelCostPerRefill)} G)
                   </button>
                   <button
                     type="button"
                     disabled={busy || ext.upgradeCost === null}
                     onClick={() => handleExtractorAction(ext, 'upgrade')}
-                    className="btn-ghost text-xs py-2"
+                    className="rpg-btn-iron py-2 text-[10px]"
                   >
-                    <ArrowUpCircle className="h-3.5 w-3.5 text-[#64DFDF]" />
+                    <ArrowUpCircle className="h-3.5 w-3.5 text-[#7CC6FE]" />
                     {ext.upgradeCost !== null
                       ? `Up (${formatGlaci(ext.upgradeCost)} G)`
-                      : 'Nivel Maxim'}
+                      : 'Max'}
                   </button>
                 </div>
-              </div>
+              </RpgFrame>
             );
           })}
         </div>
@@ -368,46 +384,57 @@ export function RpgPage({ onPurseUpdated, onToast }: RpgPageProps) {
             {hunts.map((hunt) => {
               const active = hunt.activeRun;
               return (
-                <div key={hunt.id} className="glass-card p-5 flex flex-col justify-between gap-4">
+                <RpgFrame
+                  key={hunt.id}
+                  tone={active ? 'frost' : hunt.tier === 't4' ? 'violet' : 'slate'}
+                  ornate={hunt.tier === 't4' || Boolean(active)}
+                  className="flex flex-col justify-between gap-4 p-5"
+                >
                   <div>
                     <div className="flex items-center justify-between">
-                      <span className="rounded-md border border-[#D946EF]/40 bg-[#D946EF]/15 px-2 py-0.5 font-mono text-[11px] font-bold uppercase text-[#F0ABFC]">
+                      <span className="rounded-[2px] border border-[#9B6BCE]/60 bg-[#251A36] px-2 py-0.5 font-display text-[10px] font-bold uppercase tracking-[0.14em] text-[#DFC4FA]">
                         {hunt.tier}
                       </span>
-                      <span className="text-xs text-[#94A3B8] num">
-                        Niv. recomandat {hunt.recommendedLevel}
+                      <span className="text-[11px] text-[#9EA8B8] num">
+                        Niv. recom. <strong className="text-[#EAE6DC]">{hunt.recommendedLevel}</strong>
                       </span>
                     </div>
-                    <h3 className="mt-2 font-display text-lg font-bold text-white">{hunt.name}</h3>
+                    <h3 className="mt-2.5 font-display text-lg font-bold tracking-wide text-[#EAE6DC]">
+                      {hunt.name}
+                    </h3>
 
-                    <div className="mt-3 grid grid-cols-2 gap-2 rounded-xl bg-[#020810]/60 p-3 text-xs num">
-                      <div>
-                        <p className="text-[#94A3B8]">Recompensă</p>
-                        <p className="font-semibold text-[#FFD580]">
+                    <div className="rpg-panel-recessed mt-3 grid grid-cols-2 divide-x divide-[#D4AF37]/15 p-3 text-xs num">
+                      <div className="pr-2.5">
+                        <p className="font-display text-[9px] font-bold uppercase tracking-[0.12em] text-[#9EA8B8]">
+                          Pradă Estimată
+                        </p>
+                        <p className="mt-0.5 font-bold text-[#F3D58D]">
                           {formatGlaci(hunt.minRewardGlaci)}–{formatGlaci(hunt.maxRewardGlaci)} G
                         </p>
                       </div>
-                      <div>
-                        <p className="text-[#94A3B8]">XP / Durată</p>
-                        <p className="font-semibold text-[#64FFDA]">
+                      <div className="pl-2.5">
+                        <p className="font-display text-[9px] font-bold uppercase tracking-[0.12em] text-[#9EA8B8]">
+                          XP / Durată
+                        </p>
+                        <p className="mt-0.5 font-bold text-[#62C79D]">
                           +{hunt.rewardXp} XP · {Math.round(hunt.durationSeconds / 60)}m
                         </p>
                       </div>
                     </div>
 
-                    <div className="mt-3 space-y-1.5">
-                      <p className="text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]">
+                    <div className="mt-3.5 space-y-2">
+                      <p className="font-display text-[10px] font-bold uppercase tracking-[0.16em] text-[#D4AF37]/80">
                         Posibil Loot
                       </p>
                       <div className="flex flex-wrap gap-1.5">
                         {hunt.lootPreview.map((lp) => (
                           <span
                             key={lp.itemId}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#020810]/60 px-2 py-1 text-[11px]"
+                            className="inline-flex items-center gap-1.5 rounded-[2px] border border-[#2A3447] bg-[#0A0E16]/85 px-2 py-1 text-[11px]"
                           >
-                            <span className="text-white">{lp.itemName}</span>
+                            <span className="text-[#EAE6DC]">{lp.itemName}</span>
                             <RarityBadge rarity={lp.rarity} />
-                            <span className="text-[#94A3B8] num">{lp.dropPct}%</span>
+                            <span className="text-[#9EA8B8] num">{lp.dropPct}%</span>
                           </span>
                         ))}
                       </div>
@@ -415,12 +442,12 @@ export function RpgPage({ onPurseUpdated, onToast }: RpgPageProps) {
                   </div>
 
                   {active ? (
-                    <div className="rounded-xl border border-[#64DFDF]/35 bg-[#64DFDF]/10 px-3.5 py-2.5 text-xs flex items-center justify-between">
-                      <span className="flex items-center gap-1.5 font-semibold text-[#64DFDF]">
-                        <Flame className="h-4 w-4 animate-pulse" />
-                        În desfășurare ({active.outcome})
+                    <div className="flex items-center justify-between rounded-[2px] border border-[#7CC6FE]/45 bg-[#132539] px-3.5 py-2.5 text-xs">
+                      <span className="flex items-center gap-1.5 font-display text-[11px] font-bold uppercase tracking-wider text-[#CBE8FF]">
+                        <Flame className="h-4 w-4 text-[#D4AF37] rune-pulse" />
+                        În curs ({active.outcome})
                       </span>
-                      <span className="font-mono text-white">
+                      <span className="font-mono font-bold text-[#F3D58D] num">
                         {formatTimeLeft(active.completesAt, nowMs)}
                       </span>
                     </div>
@@ -429,29 +456,32 @@ export function RpgPage({ onPurseUpdated, onToast }: RpgPageProps) {
                       type="button"
                       disabled={huntBusyCode === hunt.code}
                       onClick={() => handleStartHunt(hunt)}
-                      className="btn-aurora w-full"
+                      className="rpg-btn-gold w-full py-2.5 text-xs"
                     >
-                      <Swords className="h-4 w-4" />
+                      <Swords className="h-3.5 w-3.5" />
                       {huntBusyCode === hunt.code
-                        ? 'Se pornește...'
+                        ? 'Se pregătește...'
                         : `Pornește (${formatGlaci(hunt.entryCostGlaci)} G)`}
                     </button>
                   )}
-                </div>
+                </RpgFrame>
               );
             })}
           </div>
 
-          {/* Party Finder */}
-          <div className="glass-card p-5 h-fit space-y-3">
+          {/* Party Finder Tavern Board */}
+          <RpgFrame tone="parchment" className="h-fit space-y-3.5 p-5">
             <div className="flex items-center gap-2">
-              <Users className="h-4 w-4 text-[#64DFDF]" />
-              <h3 className="font-display text-base font-bold text-white">Party Finder</h3>
+              <Users className="h-4 w-4 text-[#D4AF37]" />
+              <h3 className="font-display text-sm font-bold uppercase tracking-[0.14em] text-[#F3D58D]">
+                Masa Expedițiilor
+              </h3>
             </div>
-            <p className="text-xs text-[#94A3B8]">
-              Selectează un party activ pentru a porni vânătoarea în echipă.
+            <RpgDivider />
+            <p className="text-xs leading-relaxed text-[#E6D5B8]/85">
+              Alătură-te unei cete de vânători înainte de a porni un contract.
             </p>
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               {parties.map((p) => {
                 const selected = selectedPartyId === p.id;
                 return (
@@ -459,111 +489,128 @@ export function RpgPage({ onPurseUpdated, onToast }: RpgPageProps) {
                     key={p.id}
                     type="button"
                     onClick={() => setSelectedPartyId(selected ? '' : p.id)}
-                    className={`w-full rounded-xl border p-3 text-left text-xs transition ${
+                    className={`w-full rounded-[2px] border p-3 text-left text-xs transition ${
                       selected
-                        ? 'border-[#64FFDA] bg-[#64FFDA]/10'
-                        : 'border-white/10 bg-[#020810]/60 hover:border-[#64DFDF]/40'
+                        ? 'border-[#D4AF37] bg-[#2D2312] shadow-[inset_3px_0_0_#D4AF37]'
+                        : 'border-[#BFA36F]/25 bg-[#140F0A]/70 hover:border-[#D4AF37]/55'
                     }`}
                   >
                     <div className="flex items-center justify-between">
-                      <span className="font-semibold text-white">Lider: {p.leaderUsername}</span>
-                      <span className="num text-[#64DFDF]">
+                      <span className="font-semibold text-[#EAE6DC]">Lider: {p.leaderUsername}</span>
+                      <span className="font-mono font-bold text-[#F3D58D] num">
                         {p.members.length}/{p.maxSize}
                       </span>
                     </div>
-                    <p className="mt-1 text-[11px] text-[#94A3B8]">
+                    <p className="mt-1 text-[11px] text-[#BFA36F]">
                       Contract: {p.huntCode} · {p.status}
                     </p>
                   </button>
                 );
               })}
               {parties.length === 0 && (
-                <p className="text-xs text-[#94A3B8]">
-                  Niciun party deschis acum. Poți porni contractele solo!
+                <p className="py-4 text-center text-xs text-[#BFA36F]/80">
+                  Nicio ceată deschisă acum. Poți porni contractele solo!
                 </p>
               )}
             </div>
-          </div>
+          </RpgFrame>
         </div>
       )}
 
       {/* 3. CONSILIUL DE GHEAȚĂ (ARCHON VOTING) */}
       {subTab === 'archon' && archonCycle && (
         <div className="space-y-5">
-          <div className="glass-card p-5 flex flex-wrap items-center justify-between gap-4">
+          <RpgFrame ornate tone="gold" className="flex flex-wrap items-center justify-between gap-4 p-5 sm:p-6">
             <div>
-              <span className="text-xs font-mono text-[#64DFDF]">
-                Ciclu {archonCycle.cycleId}
+              <span className="font-display text-[10px] font-bold uppercase tracking-[0.22em] text-[#D4AF37]">
+                Ciclu Electoral · {archonCycle.cycleId}
               </span>
-              <h3 className="font-display text-xl font-bold text-white">
-                Archon Activ: <span className="text-[#FFD580]">{archonCycle.currentArchon}</span>
+              <h3 className="mt-1 font-display text-2xl font-bold tracking-wide text-[#EAE6DC]">
+                Archon Activ: <span className="text-[#F3D58D]">{archonCycle.currentArchon}</span>
               </h3>
-              <p className="text-xs text-[#94A3B8]">
-                Total voturi exprimate:{' '}
-                <strong className="text-white num">{archonCycle.totalVotes}</strong>
+              <p className="mt-1 text-xs text-[#9EA8B8]">
+                Voturi pecetluite:{' '}
+                <strong className="font-mono text-[#EAE6DC] num">{archonCycle.totalVotes}</strong>
               </p>
             </div>
-            <div className="flex items-center gap-2 rounded-xl border border-[#64DFDF]/25 bg-[#020810]/60 px-4 py-2 text-xs">
-              <Clock className="h-4 w-4 text-[#64DFDF]" />
-              <span>Închidere urne: {formatTimeLeft(archonCycle.endsAt, nowMs)}</span>
+            <div className="rpg-panel-recessed flex items-center gap-2.5 px-4 py-2.5 text-xs">
+              <Clock className="h-4 w-4 text-[#D4AF37]" />
+              <div>
+                <p className="font-display text-[9px] uppercase tracking-[0.14em] text-[#9EA8B8]">
+                  Închidere Urne
+                </p>
+                <p className="font-mono font-bold text-[#F3D58D] num">
+                  {formatTimeLeft(archonCycle.endsAt, nowMs)}
+                </p>
+              </div>
             </div>
-          </div>
+          </RpgFrame>
 
           <div className="grid gap-4 md:grid-cols-2">
             {archonCycle.candidates.map((cand) => (
-              <div
+              <RpgFrame
                 key={cand.id}
-                className={`glass-card p-5 space-y-3 ${
-                  cand.votedByMe ? 'border-[#64FFDA]/60' : ''
-                }`}
+                tone={cand.votedByMe ? 'gold' : 'slate'}
+                ornate={cand.votedByMe}
+                className="space-y-3.5 p-5"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <h4 className="font-display text-lg font-bold text-white">{cand.name}</h4>
-                    <p className="text-xs text-[#64DFDF]">{cand.title}</p>
+                    <h4 className="font-display text-lg font-bold tracking-wide text-[#EAE6DC]">
+                      {cand.name}
+                    </h4>
+                    <p className="font-display text-[11px] uppercase tracking-[0.12em] text-[#7CC6FE]">
+                      {cand.title}
+                    </p>
                   </div>
-                  <span className="rounded-full bg-[#FFD580]/15 px-2.5 py-0.5 text-xs font-bold text-[#FFD580] num">
+                  <span className="rounded-[2px] border border-[#D4AF37]/50 bg-[#2A2210] px-2.5 py-0.5 font-mono text-xs font-bold text-[#F3D58D] num">
                     {cand.votePct.toFixed(1)}%
                   </span>
                 </div>
 
-                <div className="rounded-xl border border-white/10 bg-[#020810]/55 p-3">
-                  <p className="flex items-center gap-1.5 text-xs font-semibold text-[#64FFDA]">
-                    <Sparkles className="h-3.5 w-3.5" />
+                <div className="rpg-panel-recessed p-3">
+                  <p className="flex items-center gap-1.5 font-display text-[11px] font-bold uppercase tracking-wider text-[#F3D58D]">
+                    <Sparkles className="h-3.5 w-3.5 text-[#D4AF37]" />
                     {cand.perkTitle}
                   </p>
-                  <p className="mt-1 text-xs text-[#94A3B8]">{cand.perkDescription}</p>
+                  <p className="mt-1 text-xs leading-relaxed text-[#9EA8B8]">
+                    {cand.perkDescription}
+                  </p>
                 </div>
 
-                <div className="h-2 w-full overflow-hidden rounded-full bg-[#020810]">
+                <div className="rpg-bar-track">
                   <div
-                    className="h-full rounded-full bg-gradient-to-r from-[#64DFDF] to-[#FFD580]"
+                    className="rpg-bar-gold h-full transition-all duration-500"
                     style={{ width: `${Math.min(100, cand.votePct)}%` }}
                   />
                 </div>
 
                 <div className="flex items-center justify-between pt-1">
-                  <span className="text-xs text-[#94A3B8] num">{cand.votes} voturi</span>
+                  <span className="text-xs text-[#9EA8B8] num">{cand.votes} voturi</span>
                   <button
                     type="button"
                     disabled={cand.votedByMe || votingId !== null}
                     onClick={() => handleVoteArchon(cand.id)}
-                    className={cand.votedByMe ? 'btn-ghost text-[#64FFDA]' : 'btn-aurora'}
+                    className={
+                      cand.votedByMe
+                        ? 'rpg-btn-iron border-[#3FA37A]/55 text-[#7BD9B2]'
+                        : 'rpg-btn-gold text-xs'
+                    }
                   >
                     {cand.votedByMe ? (
                       <>
-                        <CheckCircle2 className="h-4 w-4" />
+                        <CheckCircle2 className="h-3.5 w-3.5" />
                         Votat
                       </>
                     ) : (
                       <>
-                        <Vote className="h-4 w-4" />
-                        {votingId === cand.id ? 'Se votează...' : 'Votează'}
+                        <Vote className="h-3.5 w-3.5" />
+                        {votingId === cand.id ? 'Se sigilează...' : 'Depune Votul'}
                       </>
                     )}
                   </button>
                 </div>
-              </div>
+              </RpgFrame>
             ))}
           </div>
         </div>
@@ -573,17 +620,22 @@ export function RpgPage({ onPurseUpdated, onToast }: RpgPageProps) {
       {subTab === 'events' && (
         <div className="grid gap-4 md:grid-cols-2">
           {events.map((ev) => (
-            <div key={ev.id} className="glass-card p-5 space-y-3">
+            <RpgFrame
+              key={ev.id}
+              tone={ev.status === 'live' ? 'gold' : ev.status === 'scheduled' ? 'frost' : 'slate'}
+              ornate={ev.status === 'live'}
+              className="space-y-3.5 p-5"
+            >
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span
-                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                      className={`rounded-[2px] border px-2 py-0.5 font-display text-[10px] font-bold uppercase tracking-[0.12em] ${
                         ev.status === 'live'
-                          ? 'bg-[#64FFDA]/20 text-[#64FFDA]'
+                          ? 'border-[#3FA37A]/60 bg-[#132922] text-[#7BD9B2]'
                           : ev.status === 'scheduled'
-                            ? 'bg-[#FFD580]/20 text-[#FFD580]'
-                            : 'bg-slate-600/30 text-slate-300'
+                            ? 'border-[#D4AF37]/55 bg-[#2A2210] text-[#F3D58D]'
+                            : 'border-[#525E73]/50 bg-[#19202D] text-[#9EA8B8]'
                       }`}
                     >
                       {ev.status === 'live'
@@ -592,19 +644,25 @@ export function RpgPage({ onPurseUpdated, onToast }: RpgPageProps) {
                           ? 'PROGRAMAT'
                           : 'ÎNCHEIAT'}
                     </span>
-                    <span className="rounded-full border border-[#D946EF]/40 bg-[#D946EF]/15 px-2 py-0.5 text-[11px] font-bold text-[#F0ABFC] num">
+                    <span className="rounded-[2px] border border-[#9B6BCE]/60 bg-[#251A36] px-2 py-0.5 font-mono text-[11px] font-bold text-[#DFC4FA] num">
                       {ev.multiplier}x
                     </span>
                   </div>
-                  <h4 className="mt-2 font-display text-lg font-bold text-white">{ev.title}</h4>
+                  <h4 className="mt-2.5 font-display text-lg font-bold tracking-wide text-[#EAE6DC]">
+                    {ev.title}
+                  </h4>
                 </div>
-                <span className="text-xs text-[#94A3B8] num">{ev.rsvpCount} RSVP</span>
+                <span className="rounded-[2px] border border-[#2A3447] bg-[#0A0E16] px-2 py-1 font-mono text-[11px] text-[#9EA8B8] num">
+                  {ev.rsvpCount} RSVP
+                </span>
               </div>
 
-              <p className="text-xs text-[#94A3B8]">{ev.description}</p>
+              <p className="text-xs leading-relaxed text-[#9EA8B8]">{ev.description}</p>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-[#94A3B8]">
-                <span>
+              <RpgDivider />
+
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#9EA8B8]">
+                <span className="num">
                   {formatShortDate(ev.startsAt)} → {formatShortDate(ev.endsAt)}
                 </span>
                 {ev.status !== 'ended' && (
@@ -612,18 +670,20 @@ export function RpgPage({ onPurseUpdated, onToast }: RpgPageProps) {
                     type="button"
                     disabled={rsvpBusyId === ev.id}
                     onClick={() => handleToggleRsvp(ev.id)}
-                    className={ev.rsvpedByMe ? 'btn-gold text-xs py-1.5' : 'btn-ghost text-xs py-1.5'}
+                    className={
+                      ev.rsvpedByMe ? 'rpg-btn-gold py-1.5 text-[11px]' : 'rpg-btn-iron py-1.5'
+                    }
                   >
                     {ev.rsvpedByMe ? 'Înscris (RSVP)' : 'Confirmă RSVP'}
                   </button>
                 )}
               </div>
-            </div>
+            </RpgFrame>
           ))}
           {events.length === 0 && (
-            <div className="glass-panel p-8 text-center text-sm text-[#94A3B8] md:col-span-2">
-              Nu există evenimente programate momentan.
-            </div>
+            <RpgFrame className="p-10 text-center text-sm text-[#6B7689] md:col-span-2">
+              Nu există evenimente programate în cronica actuală.
+            </RpgFrame>
           )}
         </div>
       )}

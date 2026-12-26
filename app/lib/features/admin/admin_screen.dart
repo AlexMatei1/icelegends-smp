@@ -38,7 +38,7 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
   final List<_ConsoleLine> _consoleLogs = [
     const _ConsoleLine(
       text: '[RCON] Consolă auditată conectată prin /ws/live.',
-      color: IceColors.iceCyan,
+      color: IceColors.frost,
     ),
   ];
 
@@ -181,7 +181,7 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
           child: CupertinoTextField(
             controller: noteCtrl,
             placeholder: 'Notă rezoluție (opțional)',
-            style: const TextStyle(color: IceColors.textPrimary),
+            style: bodyStyle(color: IceColors.textPrimary),
           ),
         ),
         actions: [
@@ -250,6 +250,7 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
   Widget build(BuildContext context) {
     final user = ref.watch(authProvider).valueOrNull;
     final isAdmin = user?.isAdmin == true;
+    final bottomPad = MediaQuery.of(context).padding.bottom + 88;
 
     return IceBackground(
       child: SafeArea(
@@ -257,7 +258,7 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -267,8 +268,10 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
                         child: Text(
                           'ADMIN COMMAND',
                           style: headingStyle(
-                            fontSize: 19,
-                            color: IceColors.gold,
+                            fontSize: 18.5,
+                            fontWeight: FontWeight.w800,
+                            color: IceColors.goldLight,
+                            letterSpacing: 1.1,
                           ),
                         ),
                       ),
@@ -279,45 +282,30 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
                             vertical: 3,
                           ),
                           decoration: BoxDecoration(
-                            color: roleColor(user.role).withValues(alpha: 0.18),
-                            borderRadius: BorderRadius.circular(8),
+                            color: IceColors.stoneAbyss,
+                            borderRadius: BorderRadius.circular(3),
+                            border: Border.all(
+                              color: roleColor(user.role).withValues(alpha: 0.65),
+                            ),
                           ),
                           child: Text(
                             roleLabel(user.role),
-                            style: monoStyle(
-                              fontSize: 10,
+                            style: headingStyle(
+                              fontSize: 9,
+                              fontWeight: FontWeight.w800,
                               color: roleColor(user.role),
+                              letterSpacing: 0.8,
                             ),
                           ),
                         ),
                     ],
                   ),
-                  const SizedBox(height: 12),
-                  CupertinoSlidingSegmentedControl<int>(
-                    groupValue: _segment,
-                    backgroundColor: IceColors.bgSurface,
-                    thumbColor: IceColors.gold.withValues(alpha: 0.24),
-                    children: const {
-                      0: Padding(
-                        padding: EdgeInsets.symmetric(vertical: 7),
-                        child: Text('KPI', style: TextStyle(fontSize: 11)),
-                      ),
-                      1: Padding(
-                        padding: EdgeInsets.symmetric(vertical: 7),
-                        child:
-                            Text('Evenimente', style: TextStyle(fontSize: 11)),
-                      ),
-                      2: Padding(
-                        padding: EdgeInsets.symmetric(vertical: 7),
-                        child: Text('Tichete', style: TextStyle(fontSize: 11)),
-                      ),
-                      3: Padding(
-                        padding: EdgeInsets.symmetric(vertical: 7),
-                        child: Text('RCON', style: TextStyle(fontSize: 11)),
-                      ),
-                    },
-                    onValueChanged: (val) {
-                      if (val == null || val == _segment) return;
+                  const RpgDivider(verticalPadding: 8),
+                  RpgSegmentedBar(
+                    labels: const ['KPI', 'Evenimente', 'Tichete', 'RCON'],
+                    selectedIndex: _segment,
+                    onChanged: (val) {
+                      if (val == _segment) return;
                       setState(() => _segment = val);
                       _loadCurrentTab();
                     },
@@ -337,7 +325,7 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
                           onRefresh: _loadCurrentTab,
                         ),
                         SliverPadding(
-                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 100),
+                          padding: EdgeInsets.fromLTRB(16, 4, 16, bottomPad),
                           sliver: _buildSliver(isAdmin),
                         ),
                       ],
@@ -353,7 +341,9 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
     if (_loading) {
       return const SliverFillRemaining(
         hasScrollBody: false,
-        child: Center(child: CupertinoActivityIndicator()),
+        child: Center(
+          child: CupertinoActivityIndicator(color: IceColors.gold),
+        ),
       );
     }
     if (_segment == 0) return _buildOverviewSliver();
@@ -400,7 +390,7 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
                 label: 'Linked MC',
                 value: '${o['linkedMcUsers'] ?? 0}',
                 icon: CupertinoIcons.link,
-                accent: IceColors.iceCyan,
+                accent: IceColors.frost,
                 footnote: 'Uptime: ${formatDurationShort(uptime)}',
               ),
             ),
@@ -432,12 +422,18 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
         ),
         const SizedBox(height: 12),
         IceCard(
-          borderColor: IceColors.gold.withValues(alpha: 0.3),
+          borderColor: IceColors.gold.withValues(alpha: 0.5),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Circulație Economică', style: headingStyle(fontSize: 15)),
-              const SizedBox(height: 10),
+              Text(
+                'CIRCULAȚIE ECONOMICĂ',
+                style: headingStyle(
+                  fontSize: 13.5,
+                  color: IceColors.goldLight,
+                ),
+              ),
+              const RpgDivider(verticalPadding: 8),
               _kvRow('Total Portofele', '${formatGlaci(totalPurse)} Glaci'),
               _kvRow('Total Bănci', '${formatGlaci(totalBank)} Glaci'),
               _kvRow('Volum 24h', '${formatGlaci(volume24h)} Glaci'),
@@ -467,7 +463,7 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
         'Extractoarele și recompensele de îngheț primesc boost 2x timp de 60 minute.',
         2.0,
         60,
-        IceColors.iceCyan,
+        IceColors.frost,
       ),
       (
         'double_xp',
@@ -513,20 +509,23 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
           final (type, title, desc, mult, mins, color) = p;
           return IceCard(
             margin: const EdgeInsets.only(bottom: 10),
-            borderColor: color.withValues(alpha: 0.4),
+            borderColor: color.withValues(alpha: 0.48),
             child: Row(
               children: [
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(title, style: headingStyle(fontSize: 15, color: color)),
+                      Text(
+                        title,
+                        style: headingStyle(fontSize: 14, color: color),
+                      ),
                       const SizedBox(height: 3),
                       Text(
                         desc,
-                        style: const TextStyle(
+                        style: bodyStyle(
                           color: IceColors.textMuted,
-                          fontSize: 12,
+                          fontSize: 11.5,
                         ),
                       ),
                       const SizedBox(height: 4),
@@ -538,13 +537,11 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
                   ),
                 ),
                 const SizedBox(width: 10),
-                CupertinoButton(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 8,
-                  ),
-                  color: color,
-                  borderRadius: BorderRadius.circular(10),
+                RpgGoldButton(
+                  label: 'Lansează',
+                  compact: true,
+                  height: 35,
+                  loading: _launching,
                   onPressed: _launching
                       ? null
                       : () => _launchPresetEvent(
@@ -554,14 +551,6 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
                             multiplier: mult,
                             durationMinutes: mins,
                           ),
-                  child: const Text(
-                    'Lansează',
-                    style: TextStyle(
-                      color: IceColors.bgDeep,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 12,
-                    ),
-                  ),
                 ),
               ],
             ),
@@ -583,32 +572,15 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
             separatorBuilder: (_, __) => const SizedBox(width: 8),
             itemBuilder: (_, idx) {
               final st = statuses[idx];
-              final active = _ticketFilter == st;
-              return GestureDetector(
+              return RpgChip(
+                label: st.toUpperCase(),
+                selected: _ticketFilter == st,
+                activeColor: IceColors.goldLight,
+                mono: true,
                 onTap: () {
                   setState(() => _ticketFilter = st);
                   _loadCurrentTab();
                 },
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: active
-                        ? IceColors.gold.withValues(alpha: 0.2)
-                        : IceColors.bgSurface,
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(
-                      color: active ? IceColors.gold : IceColors.borderFrost,
-                    ),
-                  ),
-                  child: Text(
-                    st.toUpperCase(),
-                    style: monoStyle(
-                      fontSize: 11,
-                      color: active ? IceColors.gold : IceColors.textSecondary,
-                    ),
-                  ),
-                ),
               );
             },
           ),
@@ -628,6 +600,7 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
 
             return IceCard(
               margin: const EdgeInsets.only(bottom: 10),
+              borderColor: IceColors.borderGoldSubtle,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -636,7 +609,10 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
                       Expanded(
                         child: Text(
                           t['subject']?.toString() ?? '',
-                          style: headingStyle(fontSize: 14),
+                          style: headingStyle(
+                            fontSize: 13.5,
+                            color: IceColors.goldLight,
+                          ),
                         ),
                       ),
                       Text(
@@ -648,7 +624,7 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
                   const SizedBox(height: 4),
                   Text(
                     'Raportor: ${t['reporterUsername']}${t['targetUsername'] != null ? ' → ${t['targetUsername']}' : ''}',
-                    style: const TextStyle(
+                    style: bodyStyle(
                       color: IceColors.textMuted,
                       fontSize: 11,
                     ),
@@ -656,7 +632,7 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
                   const SizedBox(height: 6),
                   Text(
                     t['description']?.toString() ?? '',
-                    style: const TextStyle(
+                    style: bodyStyle(
                       color: IceColors.textSecondary,
                       fontSize: 12,
                     ),
@@ -666,36 +642,20 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
                     Row(
                       children: [
                         Expanded(
-                          child: CupertinoButton(
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                            color: IceColors.mint,
-                            borderRadius: BorderRadius.circular(9),
+                          child: RpgGoldButton.emerald(
+                            label: 'Aprobă / Rezolvă',
+                            compact: true,
+                            height: 36,
                             onPressed: () => _resolveTicket(id, 'resolved'),
-                            child: const Text(
-                              'Aprobă / Rezolvă',
-                              style: TextStyle(
-                                color: IceColors.bgDeep,
-                                fontWeight: FontWeight.w700,
-                                fontSize: 12,
-                              ),
-                            ),
                           ),
                         ),
                         const SizedBox(width: 8),
                         Expanded(
-                          child: CupertinoButton(
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                            color: IceColors.crimson.withValues(alpha: 0.2),
-                            borderRadius: BorderRadius.circular(9),
+                          child: RpgGoldButton.crimson(
+                            label: 'Respinge',
+                            compact: true,
+                            height: 36,
                             onPressed: () => _resolveTicket(id, 'dismissed'),
-                            child: const Text(
-                              'Respinge',
-                              style: TextStyle(
-                                color: IceColors.crimson,
-                                fontWeight: FontWeight.w700,
-                                fontSize: 12,
-                              ),
-                            ),
                           ),
                         ),
                       ],
@@ -719,6 +679,7 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
     }
 
     const quickCmds = ['list', 'tps', 'save-all', 'whitelist list'];
+    final composerBottom = MediaQuery.of(context).padding.bottom + 82;
 
     return Column(
       children: [
@@ -732,21 +693,12 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
               separatorBuilder: (_, __) => const SizedBox(width: 8),
               itemBuilder: (_, idx) {
                 final c = quickCmds[idx];
-                return GestureDetector(
+                return RpgChip(
+                  label: c,
+                  selected: false,
+                  mono: true,
+                  activeColor: IceColors.frost,
                   onTap: () => _sendRconCommand(c),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: IceColors.bgElevated,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: IceColors.borderFrost),
-                    ),
-                    child: Text(
-                      c,
-                      style: monoStyle(fontSize: 11, color: IceColors.iceCyan),
-                    ),
-                  ),
                 );
               },
             ),
@@ -754,14 +706,11 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
         ),
         const SizedBox(height: 8),
         Expanded(
-          child: Container(
+          child: IceCard(
             margin: const EdgeInsets.symmetric(horizontal: 16),
             padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: const Color(0xFF03070F),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: IceColors.borderFrost),
-            ),
+            surfaceColor: IceColors.stoneAbyss,
+            borderColor: IceColors.borderGold,
             child: ListView.builder(
               controller: _consoleScrollCtrl,
               itemCount: _consoleLogs.length,
@@ -778,8 +727,8 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
             ),
           ),
         ),
-        Container(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 92),
+        Padding(
+          padding: EdgeInsets.fromLTRB(16, 10, 16, composerBottom),
           child: Row(
             children: [
               Expanded(
@@ -787,34 +736,29 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
                   controller: _cmdCtrl,
                   autocorrect: false,
                   placeholder: 'Comandă RCON (ex: say Salut Nord!)',
-                  placeholderStyle: const TextStyle(
+                  placeholderStyle: bodyStyle(
                     color: IceColors.textMuted,
                     fontSize: 12,
                   ),
-                  style: monoStyle(fontSize: 13),
+                  style: monoStyle(fontSize: 13, color: IceColors.goldLight),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 12,
                     vertical: 10,
                   ),
                   decoration: BoxDecoration(
-                    color: IceColors.bgElevated,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: IceColors.borderFrost),
+                    color: IceColors.stoneAbyss,
+                    borderRadius: BorderRadius.circular(5),
+                    border: Border.all(color: IceColors.borderIron),
                   ),
                   onSubmitted: (_) => _sendRconCommand(),
                 ),
               ),
               const SizedBox(width: 8),
-              CupertinoButton(
-                padding: const EdgeInsets.all(10),
-                color: IceColors.gold,
-                borderRadius: BorderRadius.circular(12),
+              RpgGoldButton(
+                label: 'Exec',
+                compact: true,
+                height: 39,
                 onPressed: _sendRconCommand,
-                child: const Icon(
-                  CupertinoIcons.chevron_right_2,
-                  color: IceColors.bgDeep,
-                  size: 18,
-                ),
               ),
             ],
           ),
@@ -825,15 +769,18 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
 
   Widget _kvRow(String k, String v) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.only(bottom: 7),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(
             k,
-            style: const TextStyle(color: IceColors.textMuted, fontSize: 12),
+            style: bodyStyle(color: IceColors.textMuted, fontSize: 12),
           ),
-          Text(v, style: monoStyle(fontSize: 12, color: IceColors.iceCyan)),
+          Text(
+            v,
+            style: monoStyle(fontSize: 12, color: IceColors.goldLight),
+          ),
         ],
       ),
     );

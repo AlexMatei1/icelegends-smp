@@ -8,10 +8,12 @@ import {
   Rocket,
   Search,
   Send,
+  Shield,
   ShieldAlert,
   Terminal,
   UserCheck,
 } from 'lucide-react';
+import { RpgDivider, RpgFrame, RpgSectionHeader } from '../components/RpgFrame';
 import {
   api,
   formatGlaci,
@@ -250,7 +252,7 @@ export function AdminPage({ user, onToast }: AdminPageProps) {
       setAnnTitle('');
       setAnnBody('');
       setAnnPinned(false);
-      onToast('Anunț Publicat', 'Anunțul a fost afișat comunității.', 'success');
+      onToast('Anunț Publicat', 'Decretul a fost afișat comunității.', 'success');
     } catch (err) {
       onToast('Anunț', getErrorMessage(err), 'error');
     } finally {
@@ -352,6 +354,13 @@ export function AdminPage({ user, onToast }: AdminPageProps) {
 
   return (
     <div className="space-y-6">
+      <RpgSectionHeader
+        eyebrow="Autoritatea Citadelei"
+        title="Turnul Sfatului"
+        subtitle="Starea regatului, decrete de eveniment, petiții, inspecție și consolă RCON auditată"
+        icon={<Shield className="h-5 w-5 text-[#C4A0EC]" />}
+      />
+
       {/* Sub-tabs */}
       <div className="flex flex-wrap gap-2">
         {(
@@ -372,13 +381,9 @@ export function AdminPage({ user, onToast }: AdminPageProps) {
                 key={tab.id}
                 type="button"
                 onClick={() => setSubTab(tab.id)}
-                className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
-                  active
-                    ? 'border border-[#D946EF]/60 bg-[#D946EF]/15 text-[#F0ABFC] shadow-mythic'
-                    : 'border border-white/10 bg-[#071426]/60 text-[#94A3B8] hover:text-white'
-                }`}
+                className={active ? 'rpg-subtab-active-violet' : 'rpg-subtab'}
               >
-                <Icon className="h-4 w-4" />
+                <Icon className="h-3.5 w-3.5" />
                 {tab.label}
               </button>
             );
@@ -388,79 +393,91 @@ export function AdminPage({ user, onToast }: AdminPageProps) {
       {/* 1. OVERVIEW */}
       {subTab === 'overview' && overview && (
         <div className="space-y-5">
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="glass-card p-4">
-              <p className="text-xs text-[#94A3B8]">Jucători Online Web / Total</p>
-              <p className="mt-1.5 font-display text-2xl font-bold text-[#64FFDA] num">
+          <RpgFrame className="grid grid-cols-1 divide-y divide-[#D4AF37]/15 sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
+            <div className="p-5">
+              <p className="font-display text-[10px] font-bold uppercase tracking-[0.14em] text-[#9EA8B8]">
+                Online Web / Total
+              </p>
+              <p className="mt-2 font-mono text-2xl font-bold text-[#62C79D] num">
                 {overview.onlineWebUsers} / {overview.totalUsers}
               </p>
-              <p className="mt-1 text-[11px] text-[#94A3B8]">
+              <p className="mt-1 text-[11px] text-[#9EA8B8]">
                 Conturi MC legate: {overview.linkedMcUsers}
               </p>
             </div>
 
-            <div className="glass-card p-4">
-              <p className="text-xs text-[#94A3B8]">Circulație Economie</p>
-              <p className="mt-1.5 font-display text-2xl font-bold text-[#FFD580] num">
-                {formatGlaci(overview.economyCirculation.totalPurse + overview.economyCirculation.totalBank)} G
+            <div className="p-5">
+              <p className="font-display text-[10px] font-bold uppercase tracking-[0.14em] text-[#9EA8B8]">
+                Circulație Economie
               </p>
-              <p className="mt-1 text-[11px] text-[#94A3B8] num">
+              <p className="mt-2 font-mono text-2xl font-bold text-[#F3D58D] num">
+                {formatGlaci(
+                  overview.economyCirculation.totalPurse + overview.economyCirculation.totalBank,
+                )}{' '}
+                G
+              </p>
+              <p className="mt-1 text-[11px] text-[#9EA8B8] num">
                 Volum 24h: {formatGlaci(overview.economyCirculation.volume24h)} G
               </p>
             </div>
 
-            <div className="glass-card p-4">
-              <p className="text-xs text-[#94A3B8]">Tichete Deschise / Licitații</p>
-              <p className="mt-1.5 font-display text-2xl font-bold text-white num">
+            <div className="p-5">
+              <p className="font-display text-[10px] font-bold uppercase tracking-[0.14em] text-[#9EA8B8]">
+                Tichete / Licitații
+              </p>
+              <p className="mt-2 font-mono text-2xl font-bold text-[#EAE6DC] num">
                 {overview.openTickets} / {overview.activeAuctions}
               </p>
-              <p className="mt-1 text-[11px] text-[#94A3B8]">
+              <p className="mt-1 text-[11px] text-[#9EA8B8]">
                 Războaie active: {overview.activeWars}
               </p>
             </div>
 
-            <div className="glass-card p-4">
-              <p className="text-xs text-[#94A3B8]">Status RCON &amp; Uptime</p>
-              <p className="mt-1.5 font-display text-2xl font-bold uppercase text-[#64DFDF]">
+            <div className="p-5">
+              <p className="font-display text-[10px] font-bold uppercase tracking-[0.14em] text-[#9EA8B8]">
+                RCON &amp; Uptime
+              </p>
+              <p className="mt-2 font-display text-2xl font-bold uppercase tracking-wider text-[#CBE8FF]">
                 {overview.rconStatus}
               </p>
-              <p className="mt-1 text-[11px] text-[#94A3B8] num">
+              <p className="mt-1 text-[11px] text-[#9EA8B8] num">
                 Uptime: {Math.floor(overview.serverUptimeSec / 3600)}h{' '}
                 {Math.floor((overview.serverUptimeSec % 3600) / 60)}m
               </p>
             </div>
-          </div>
+          </RpgFrame>
 
-          <div className="glass-card p-5">
-            <h3 className="font-display text-base font-bold text-white">Evenimente Live Acum</h3>
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <RpgFrame className="p-5">
+            <h3 className="font-display text-sm font-bold uppercase tracking-[0.14em] text-[#F3D58D]">
+              Evenimente Live Acum
+            </h3>
+            <RpgDivider className="my-3" />
+            <div className="grid gap-3 sm:grid-cols-2">
               {overview.liveEvents.map((ev) => (
-                <div
-                  key={ev.id}
-                  className="rounded-xl border border-[#64FFDA]/30 bg-[#64FFDA]/5 p-3 text-xs"
-                >
+                <div key={ev.id} className="rpg-panel-elevated border-[#3FA37A]/40 p-3.5 text-xs">
                   <div className="flex items-center justify-between">
-                    <span className="font-semibold text-white">{ev.title}</span>
-                    <span className="font-mono font-bold text-[#64FFDA]">{ev.multiplier}x</span>
+                    <span className="font-display font-bold text-[#EAE6DC]">{ev.title}</span>
+                    <span className="font-mono font-bold text-[#62C79D]">{ev.multiplier}x</span>
                   </div>
-                  <p className="mt-1 text-[#94A3B8]">{ev.description}</p>
+                  <p className="mt-1 text-[#9EA8B8]">{ev.description}</p>
                 </div>
               ))}
               {overview.liveEvents.length === 0 && (
-                <p className="text-xs text-[#94A3B8]">Niciun eveniment live activ.</p>
+                <p className="py-4 text-xs text-[#6B7689]">Niciun eveniment live activ.</p>
               )}
             </div>
-          </div>
+          </RpgFrame>
         </div>
       )}
 
       {/* 2. EVENT LAUNCHER & ANUNȚURI */}
       {subTab === 'events' && isAdmin && (
         <div className="space-y-6">
-          <div className="glass-card p-5">
-            <h3 className="font-display text-base font-bold text-white mb-3">
+          <RpgFrame className="p-5">
+            <h3 className="font-display text-sm font-bold uppercase tracking-[0.14em] text-[#EAE6DC]">
               Lansare Rapidă 1-Click
             </h3>
+            <RpgDivider className="my-3" />
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
               {EVENT_PRESETS.map((p) => (
                 <button
@@ -468,30 +485,35 @@ export function AdminPage({ user, onToast }: AdminPageProps) {
                   type="button"
                   disabled={launchingEv}
                   onClick={() => launchEventPayload(p)}
-                  className="rounded-xl border border-[#64DFDF]/25 bg-[#020810]/65 p-3.5 text-left transition hover:border-[#64DFDF] hover:bg-[#0B1D36]"
+                  className="rpg-panel-elevated p-3.5 text-left transition hover:border-[#D4AF37]/65 disabled:opacity-50"
                 >
-                  <p className="font-display text-sm font-bold text-white">{p.title}</p>
-                  <p className="mt-1 text-[11px] text-[#64FFDA] num">
+                  <p className="font-display text-xs font-bold leading-snug text-[#EAE6DC]">
+                    {p.title}
+                  </p>
+                  <p className="mt-1.5 font-mono text-[11px] font-bold text-[#F3D58D] num">
                     {p.multiplier}x · {p.durationMinutes} min
                   </p>
                 </button>
               ))}
             </div>
-          </div>
+          </RpgFrame>
 
           <div className="grid gap-6 lg:grid-cols-2">
-            <form onSubmit={handleCustomEventSubmit} className="glass-card p-5 space-y-3">
-              <h3 className="font-display text-base font-bold text-white flex items-center gap-2">
-                <Rocket className="h-4 w-4 text-[#64DFDF]" />
+            <form onSubmit={handleCustomEventSubmit} className="rpg-panel space-y-3.5 p-5">
+              <h3 className="flex items-center gap-2 font-display text-sm font-bold uppercase tracking-[0.14em] text-[#EAE6DC]">
+                <Rocket className="h-4 w-4 text-[#7CC6FE]" />
                 Eveniment Personalizat
               </h3>
+              <RpgDivider tone="frost" />
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-xs text-[#94A3B8]">Tip</label>
+                  <label className="mb-1.5 block font-display text-[10px] font-bold uppercase tracking-[0.12em] text-[#D4AF37]/85">
+                    Tip
+                  </label>
                   <select
                     value={evType}
                     onChange={(e) => setEvType(e.target.value as EventType)}
-                    className="input-aurora"
+                    className="rpg-input"
                   >
                     {EVENT_PRESETS.map((p) => (
                       <option key={p.type} value={p.type}>
@@ -501,18 +523,22 @@ export function AdminPage({ user, onToast }: AdminPageProps) {
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs text-[#94A3B8]">Titlu</label>
+                  <label className="mb-1.5 block font-display text-[10px] font-bold uppercase tracking-[0.12em] text-[#D4AF37]/85">
+                    Titlu
+                  </label>
                   <input
                     required
                     minLength={3}
                     maxLength={60}
                     value={evTitle}
                     onChange={(e) => setEvTitle(e.target.value)}
-                    className="input-aurora"
+                    className="rpg-input"
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs text-[#94A3B8]">Multiplicator (1.1–5)</label>
+                  <label className="mb-1.5 block font-display text-[10px] font-bold uppercase tracking-[0.12em] text-[#D4AF37]/85">
+                    Multiplicator (1.1–5)
+                  </label>
                   <input
                     type="number"
                     step="0.1"
@@ -520,53 +546,65 @@ export function AdminPage({ user, onToast }: AdminPageProps) {
                     max={5}
                     value={evMult}
                     onChange={(e) => setEvMult(e.target.value)}
-                    className="input-aurora num"
+                    className="rpg-input num"
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs text-[#94A3B8]">Durată (5–720 min)</label>
+                  <label className="mb-1.5 block font-display text-[10px] font-bold uppercase tracking-[0.12em] text-[#D4AF37]/85">
+                    Durată (5–720 min)
+                  </label>
                   <input
                     type="number"
                     min={5}
                     max={720}
                     value={evDur}
                     onChange={(e) => setEvDur(e.target.value)}
-                    className="input-aurora num"
+                    className="rpg-input num"
                   />
                 </div>
               </div>
               <div>
-                <label className="mb-1 block text-xs text-[#94A3B8]">Descriere</label>
+                <label className="mb-1.5 block font-display text-[10px] font-bold uppercase tracking-[0.12em] text-[#D4AF37]/85">
+                  Descriere
+                </label>
                 <input
                   maxLength={200}
                   value={evDesc}
                   onChange={(e) => setEvDesc(e.target.value)}
-                  className="input-aurora"
+                  className="rpg-input"
                 />
               </div>
-              <button type="submit" disabled={launchingEv} className="btn-aurora w-full">
+              <button type="submit" disabled={launchingEv} className="rpg-btn-frost w-full py-2.5">
                 Lansează Evenimentul
               </button>
             </form>
 
-            <form onSubmit={handleCreateAnnouncement} className="glass-card p-5 space-y-3">
-              <h3 className="font-display text-base font-bold text-white flex items-center gap-2">
-                <Megaphone className="h-4 w-4 text-[#FFD580]" />
-                Publică Anunț Global
+            <form
+              onSubmit={handleCreateAnnouncement}
+              className="rpg-panel-parchment space-y-3.5 p-5"
+            >
+              <h3 className="flex items-center gap-2 font-display text-sm font-bold uppercase tracking-[0.14em] text-[#F3D58D]">
+                <Megaphone className="h-4 w-4 text-[#D4AF37]" />
+                Publică Decret Global
               </h3>
+              <RpgDivider />
               <div>
-                <label className="mb-1 block text-xs text-[#94A3B8]">Titlu (3–80)</label>
+                <label className="mb-1.5 block font-display text-[10px] font-bold uppercase tracking-[0.12em] text-[#D4AF37]/85">
+                  Titlu (3–80)
+                </label>
                 <input
                   required
                   minLength={3}
                   maxLength={80}
                   value={annTitle}
                   onChange={(e) => setAnnTitle(e.target.value)}
-                  className="input-aurora"
+                  className="rpg-input"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs text-[#94A3B8]">Mesaj (5–1000)</label>
+                <label className="mb-1.5 block font-display text-[10px] font-bold uppercase tracking-[0.12em] text-[#D4AF37]/85">
+                  Mesaj (5–1000)
+                </label>
                 <textarea
                   required
                   minLength={5}
@@ -574,7 +612,7 @@ export function AdminPage({ user, onToast }: AdminPageProps) {
                   rows={3}
                   value={annBody}
                   onChange={(e) => setAnnBody(e.target.value)}
-                  className="input-aurora"
+                  className="rpg-input"
                 />
               </div>
               <div className="flex items-center justify-between gap-3">
@@ -583,24 +621,24 @@ export function AdminPage({ user, onToast }: AdminPageProps) {
                   onChange={(e) =>
                     setAnnSeverity(e.target.value as 'info' | 'warning' | 'event')
                   }
-                  className="input-aurora w-40"
+                  className="rpg-input w-44"
                 >
                   <option value="info">Info</option>
                   <option value="warning">Avertisment</option>
                   <option value="event">Eveniment</option>
                 </select>
-                <label className="flex items-center gap-2 text-xs text-[#94A3B8]">
+                <label className="flex items-center gap-2 text-xs text-[#E6D5B8]">
                   <input
                     type="checkbox"
                     checked={annPinned}
                     onChange={(e) => setAnnPinned(e.target.checked)}
-                    className="rounded border-white/20"
+                    className="accent-[#D4AF37]"
                   />
                   Fixează sus (Pin)
                 </label>
               </div>
-              <button type="submit" disabled={postingAnn} className="btn-gold w-full">
-                {postingAnn ? 'Se publică...' : 'Publică Anunț'}
+              <button type="submit" disabled={postingAnn} className="rpg-btn-gold w-full py-2.5 text-xs">
+                {postingAnn ? 'Se pecetluiește...' : 'Publică Anunț'}
               </button>
             </form>
           </div>
@@ -616,10 +654,10 @@ export function AdminPage({ user, onToast }: AdminPageProps) {
                 key={st || 'all'}
                 type="button"
                 onClick={() => setTicketFilter(st)}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
+                className={`rounded-[2px] border px-3 py-1.5 font-display text-[10px] font-bold uppercase tracking-[0.12em] transition ${
                   ticketFilter === st
-                    ? 'bg-[#64DFDF]/20 text-[#64DFDF] border border-[#64DFDF]/40'
-                    : 'bg-[#071426]/60 text-[#94A3B8] border border-white/10'
+                    ? 'border-[#9B6BCE]/70 bg-[#251A36] text-[#DFC4FA]'
+                    : 'border-[#2A3447] bg-[#121826]/70 text-[#9EA8B8] hover:text-[#EAE6DC]'
                 }`}
               >
                 {st || 'Toate'}
@@ -627,36 +665,36 @@ export function AdminPage({ user, onToast }: AdminPageProps) {
             ))}
           </div>
 
-          <div className="space-y-3">
+          <div className="space-y-3.5">
             {tickets.map((t) => (
-              <div key={t.id} className="glass-card p-4 space-y-3">
+              <RpgFrame key={t.id} className="space-y-3 p-4 sm:p-5">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
-                    <div className="flex items-center gap-2">
-                      <span className="rounded bg-white/10 px-2 py-0.5 text-[10px] font-bold uppercase text-[#64DFDF]">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-[2px] border border-[#7CC6FE]/40 bg-[#132539] px-2 py-0.5 font-display text-[10px] font-bold uppercase tracking-wider text-[#CBE8FF]">
                         {t.category}
                       </span>
-                      <span className="font-display text-base font-bold text-white">
+                      <span className="font-display text-base font-bold text-[#EAE6DC]">
                         {t.subject}
                       </span>
                     </div>
-                    <p className="mt-1 text-xs text-[#94A3B8]">
-                      De la <strong className="text-white">{t.reporterUsername}</strong>
+                    <p className="mt-1 text-xs text-[#9EA8B8]">
+                      De la <strong className="text-[#EAE6DC]">{t.reporterUsername}</strong>
                       {t.targetUsername && (
                         <>
                           {' '}
-                          · Țintă: <strong className="text-[#FF5E7E]">{t.targetUsername}</strong>
+                          · Țintă: <strong className="text-[#E36875]">{t.targetUsername}</strong>
                         </>
                       )}{' '}
                       · {formatShortDate(t.createdAt)}
                     </p>
                   </div>
-                  <span className="rounded-full bg-[#FFD580]/15 px-2.5 py-0.5 text-[11px] font-bold uppercase text-[#FFD580]">
+                  <span className="rounded-[2px] border border-[#D4AF37]/45 bg-[#2A2210] px-2.5 py-0.5 font-display text-[10px] font-bold uppercase tracking-wider text-[#F3D58D]">
                     {t.status}
                   </span>
                 </div>
 
-                <p className="rounded-xl bg-[#020810]/60 p-3 text-xs text-[#F1F5F9]">
+                <p className="rpg-panel-recessed p-3 text-xs leading-relaxed text-[#EAE6DC]">
                   {t.description}
                 </p>
 
@@ -665,13 +703,13 @@ export function AdminPage({ user, onToast }: AdminPageProps) {
                     value={notes[t.id] ?? t.resolutionNote ?? ''}
                     onChange={(e) => setNotes((prev) => ({ ...prev, [t.id]: e.target.value }))}
                     placeholder="Notă rezoluție..."
-                    className="input-aurora flex-1 py-1.5 text-xs"
+                    className="rpg-input min-w-[200px] flex-1 py-1.5 text-xs"
                   />
                   <button
                     type="button"
                     disabled={ticketBusyId === t.id}
                     onClick={() => handleUpdateTicket(t.id, 'in_progress')}
-                    className="btn-ghost text-xs py-1.5"
+                    className="rpg-btn-iron py-1.5"
                   >
                     În Lucru
                   </button>
@@ -679,7 +717,7 @@ export function AdminPage({ user, onToast }: AdminPageProps) {
                     type="button"
                     disabled={ticketBusyId === t.id}
                     onClick={() => handleUpdateTicket(t.id, 'resolved')}
-                    className="btn-aurora text-xs py-1.5"
+                    className="rpg-btn-gold py-1.5 text-[11px]"
                   >
                     <CheckCircle2 className="h-3.5 w-3.5" />
                     Rezolvat
@@ -688,17 +726,17 @@ export function AdminPage({ user, onToast }: AdminPageProps) {
                     type="button"
                     disabled={ticketBusyId === t.id}
                     onClick={() => handleUpdateTicket(t.id, 'dismissed')}
-                    className="btn-danger text-xs py-1.5"
+                    className="rpg-btn-crimson py-1.5 text-[11px]"
                   >
                     Respinge
                   </button>
                 </div>
-              </div>
+              </RpgFrame>
             ))}
             {tickets.length === 0 && (
-              <div className="glass-panel p-8 text-center text-sm text-[#94A3B8]">
-                Nu există tichete în această categorie.
-              </div>
+              <RpgFrame className="p-10 text-center text-sm text-[#6B7689]">
+                Nu există petiții în această categorie.
+              </RpgFrame>
             )}
           </div>
         </div>
@@ -713,32 +751,32 @@ export function AdminPage({ user, onToast }: AdminPageProps) {
                 value={inspectQuery}
                 onChange={(e) => setInspectQuery(e.target.value)}
                 placeholder="Introdu username pentru inspecție..."
-                className="input-aurora"
+                className="rpg-input"
               />
-              <button type="submit" className="btn-aurora">
-                <Search className="h-4 w-4" />
+              <button type="submit" className="rpg-btn-gold shrink-0 text-xs">
+                <Search className="h-3.5 w-3.5" />
                 Inspectează
               </button>
             </form>
 
             {inspected && (
-              <div className="glass-card p-5 space-y-5">
+              <RpgFrame ornate className="space-y-5 p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h3 className="font-display text-lg font-bold text-white">
+                    <h3 className="font-display text-lg font-bold text-[#EAE6DC]">
                       {inspected.user.displayName}{' '}
-                      <span className="text-xs font-normal text-[#94A3B8]">
+                      <span className="font-mono text-xs font-normal text-[#9EA8B8]">
                         (@{inspected.user.username})
                       </span>
                     </h3>
-                    <p className="text-xs text-[#94A3B8] num">
-                      Rol: <strong className="text-[#64DFDF]">{inspected.user.role}</strong> ·
-                      Glaci: {formatGlaci(inspected.user.glaci)} · Shards:{' '}
-                      {formatGlaci(inspected.user.shards)} · Niv. {inspected.user.level}
+                    <p className="mt-0.5 text-xs text-[#9EA8B8] num">
+                      Rol: <strong className="text-[#CBE8FF]">{inspected.user.role}</strong> ·
+                      Glaci: <strong className="text-[#F3D58D]">{formatGlaci(inspected.user.glaci)}</strong> ·
+                      Shards: {formatGlaci(inspected.user.shards)} · Niv. {inspected.user.level}
                     </p>
                   </div>
                   {(inspected.user.mutedUntil || inspected.user.bannedUntil) && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[#FF5E7E]/20 px-2.5 py-1 text-xs font-semibold text-[#FF5E7E]">
+                    <span className="inline-flex items-center gap-1 rounded-[2px] border border-[#C83E4D]/65 bg-[#291418] px-2.5 py-1 font-display text-[10px] font-bold uppercase tracking-wider text-[#F2B5BC]">
                       <AlertTriangle className="h-3.5 w-3.5" />
                       {inspected.user.bannedUntil ? 'BANNED' : 'MUTED'}
                     </span>
@@ -748,14 +786,16 @@ export function AdminPage({ user, onToast }: AdminPageProps) {
                 {isMod && (
                   <form
                     onSubmit={handlePlayerAction}
-                    className="grid gap-3 rounded-xl border border-[#FF5E7E]/25 bg-[#020810]/60 p-4 sm:grid-cols-2"
+                    className="rpg-panel-recessed grid gap-3 border-[#C83E4D]/35 p-4 sm:grid-cols-2"
                   >
                     <div>
-                      <label className="mb-1 block text-xs text-[#94A3B8]">Acțiune</label>
+                      <label className="mb-1.5 block font-display text-[10px] font-bold uppercase tracking-[0.12em] text-[#D4AF37]/85">
+                        Acțiune
+                      </label>
                       <select
                         value={actionType}
                         onChange={(e) => setActionType(e.target.value as typeof actionType)}
-                        className="input-aurora"
+                        className="rpg-input"
                       >
                         <option value="warn">Warn</option>
                         <option value="mute">Mute</option>
@@ -770,37 +810,43 @@ export function AdminPage({ user, onToast }: AdminPageProps) {
 
                     {(actionType === 'mute' || actionType === 'ban') && (
                       <div>
-                        <label className="mb-1 block text-xs text-[#94A3B8]">Durată (min)</label>
+                        <label className="mb-1.5 block font-display text-[10px] font-bold uppercase tracking-[0.12em] text-[#D4AF37]/85">
+                          Durată (min)
+                        </label>
                         <input
                           type="number"
                           min={1}
                           value={actionDuration}
                           onChange={(e) => setActionDuration(e.target.value)}
-                          className="input-aurora num"
+                          className="rpg-input num"
                         />
                       </div>
                     )}
 
                     {(actionType === 'grant_glaci' || actionType === 'grant_shards') && (
                       <div>
-                        <label className="mb-1 block text-xs text-[#94A3B8]">Cantitate</label>
+                        <label className="mb-1.5 block font-display text-[10px] font-bold uppercase tracking-[0.12em] text-[#D4AF37]/85">
+                          Cantitate
+                        </label>
                         <input
                           type="number"
                           min={1}
                           value={actionAmount}
                           onChange={(e) => setActionAmount(e.target.value)}
-                          className="input-aurora num"
+                          className="rpg-input num"
                         />
                       </div>
                     )}
 
                     {actionType === 'set_role' && isOwner && (
                       <div>
-                        <label className="mb-1 block text-xs text-[#94A3B8]">Rol Nou</label>
+                        <label className="mb-1.5 block font-display text-[10px] font-bold uppercase tracking-[0.12em] text-[#D4AF37]/85">
+                          Rol Nou
+                        </label>
                         <select
                           value={actionRole}
                           onChange={(e) => setActionRole(e.target.value as Role)}
-                          className="input-aurora"
+                          className="rpg-input"
                         >
                           <option value="player">player</option>
                           <option value="helper">helper</option>
@@ -812,7 +858,7 @@ export function AdminPage({ user, onToast }: AdminPageProps) {
                     )}
 
                     <div className="sm:col-span-2">
-                      <label className="mb-1 block text-xs text-[#94A3B8]">
+                      <label className="mb-1.5 block font-display text-[10px] font-bold uppercase tracking-[0.12em] text-[#D4AF37]/85">
                         Motiv obligatoriu (3–200 caractere)
                       </label>
                       <input
@@ -821,12 +867,12 @@ export function AdminPage({ user, onToast }: AdminPageProps) {
                         maxLength={200}
                         value={actionReason}
                         onChange={(e) => setActionReason(e.target.value)}
-                        className="input-aurora"
+                        className="rpg-input"
                       />
                     </div>
 
                     <div className="sm:col-span-2 flex justify-end">
-                      <button type="submit" disabled={executingAction} className="btn-danger">
+                      <button type="submit" disabled={executingAction} className="rpg-btn-crimson">
                         <ShieldAlert className="h-4 w-4" />
                         {executingAction ? 'Se execută...' : 'Execută Acțiunea'}
                       </button>
@@ -835,17 +881,21 @@ export function AdminPage({ user, onToast }: AdminPageProps) {
                 )}
 
                 <div>
-                  <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-[#94A3B8]">
+                  <h4 className="mb-2 font-display text-[10px] font-bold uppercase tracking-[0.16em] text-[#D4AF37]/80">
                     Ultimele Tranzacții ({inspected.ledger.length})
                   </h4>
-                  <div className="max-h-56 space-y-1.5 overflow-y-auto">
+                  <div className="max-h-56 space-y-1.5 overflow-y-auto pr-1">
                     {inspected.ledger.map((l) => (
                       <div
                         key={l.id}
-                        className="flex items-center justify-between rounded-lg bg-[#020810]/55 px-3 py-1.5 text-xs"
+                        className="rpg-panel-recessed flex items-center justify-between px-3 py-1.5 text-xs"
                       >
-                        <span className="truncate text-[#94A3B8]">{l.note || l.kind}</span>
-                        <span className="font-mono text-white">
+                        <span className="truncate text-[#9EA8B8]">{l.note || l.kind}</span>
+                        <span
+                          className={`font-mono font-semibold num ${
+                            l.deltaGlaci >= 0 ? 'text-[#62C79D]' : 'text-[#E36875]'
+                          }`}
+                        >
                           {l.deltaGlaci >= 0 ? '+' : ''}
                           {formatGlaci(l.deltaGlaci)} G
                         </span>
@@ -853,43 +903,45 @@ export function AdminPage({ user, onToast }: AdminPageProps) {
                     ))}
                   </div>
                 </div>
-              </div>
+              </RpgFrame>
             )}
           </div>
 
-          <div className="glass-card p-5 h-fit space-y-3">
-            <h3 className="font-display text-base font-bold text-white">Audit Log Staff</h3>
+          <RpgFrame className="h-fit space-y-3 p-5">
+            <h3 className="font-display text-sm font-bold uppercase tracking-[0.14em] text-[#EAE6DC]">
+              Audit Log Staff
+            </h3>
+            <RpgDivider />
             <div className="max-h-96 space-y-2 overflow-y-auto pr-1">
               {auditEntries.map((a) => (
-                <div
-                  key={a.id}
-                  className="rounded-xl border border-white/10 bg-[#020810]/55 p-2.5 text-xs"
-                >
+                <div key={a.id} className="rpg-panel-recessed p-2.5 text-xs">
                   <div className="flex items-center justify-between">
-                    <span className="font-semibold text-[#64DFDF]">{a.actorUsername}</span>
-                    <span className="text-[10px] text-[#94A3B8]">
+                    <span className="font-semibold text-[#CBE8FF]">{a.actorUsername}</span>
+                    <span className="text-[10px] text-[#6B7689]">
                       {formatShortDate(a.createdAt)}
                     </span>
                   </div>
-                  <p className="mt-1 text-white">
-                    <span className="font-mono text-[#FFD580]">{a.action}</span> → {a.target}
+                  <p className="mt-1 text-[#EAE6DC]">
+                    <span className="font-mono text-[#F3D58D]">{a.action}</span> → {a.target}
                   </p>
                 </div>
               ))}
               {auditEntries.length === 0 && (
-                <p className="text-xs text-[#94A3B8]">Fără intrări recente sau acces restricționat.</p>
+                <p className="py-4 text-center text-xs text-[#6B7689]">
+                  Fără intrări recente sau acces restricționat.
+                </p>
               )}
             </div>
-          </div>
+          </RpgFrame>
         </div>
       )}
 
       {/* 5. CONSOLĂ RCON LIVE */}
       {subTab === 'console' && isAdmin && (
-        <div className="glass-card overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#020810]/80 px-4 py-3">
-            <div className="flex items-center gap-2 text-xs font-semibold text-[#64FFDA]">
-              <Terminal className="h-4 w-4" />
+        <RpgFrame ornate className="overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#D4AF37]/25 bg-[#0C111C] px-4 py-3">
+            <div className="flex items-center gap-2 font-display text-xs font-bold uppercase tracking-[0.12em] text-[#F3D58D]">
+              <Terminal className="h-4 w-4 text-[#D4AF37]" />
               Consolă RCON Live (/ws/live · Auditată)
             </div>
             <div className="flex flex-wrap gap-1.5">
@@ -898,7 +950,7 @@ export function AdminPage({ user, onToast }: AdminPageProps) {
                   key={cmd}
                   type="button"
                   onClick={() => sendRconCommand(cmd)}
-                  className="rounded-md border border-[#64DFDF]/25 bg-[#071426] px-2 py-1 font-mono text-[11px] text-[#64DFDF] hover:border-[#64DFDF]"
+                  className="rpg-btn-iron px-2 py-1 font-mono text-[10px] normal-case tracking-normal"
                 >
                   {cmd}
                 </button>
@@ -906,23 +958,23 @@ export function AdminPage({ user, onToast }: AdminPageProps) {
             </div>
           </div>
 
-          <div className="h-80 overflow-y-auto bg-[#020810] p-4 font-mono text-xs space-y-1.5">
+          <div className="h-80 space-y-1.5 overflow-y-auto bg-[#080B12] p-4 font-mono text-xs">
             {consoleLines.map((line) => (
               <div
                 key={line.id}
                 className={
                   line.kind === 'cmd'
-                    ? 'text-[#64DFDF]'
+                    ? 'text-[#F3D58D]'
                     : line.kind === 'err'
-                      ? 'text-[#FF5E7E]'
-                      : 'text-[#64FFDA]'
+                      ? 'text-[#E36875]'
+                      : 'text-[#CBE8FF]'
                 }
               >
-                <span className="mr-2 text-[#94A3B8]/60">
+                <span className="mr-2 text-[#6B7689]">
                   [{new Date(line.ts).toLocaleTimeString('ro-RO')}]
                 </span>
                 {line.mock && (
-                  <span className="mr-2 rounded bg-[#FFD580]/20 px-1 text-[10px] text-[#FFD580]">
+                  <span className="mr-2 rounded-[2px] border border-[#D4AF37]/45 bg-[#2A2210] px-1 text-[10px] text-[#F3D58D]">
                     MOCK
                   </span>
                 )}
@@ -936,21 +988,21 @@ export function AdminPage({ user, onToast }: AdminPageProps) {
               e.preventDefault();
               sendRconCommand(rconCmd);
             }}
-            className="flex gap-2 border-t border-white/10 bg-[#020810]/90 p-3"
+            className="flex gap-2.5 border-t border-[#D4AF37]/25 bg-[#0C111C] p-3"
           >
             <input
               value={rconCmd}
               onChange={(e) => setRconCmd(e.target.value)}
               maxLength={160}
               placeholder="Introdu comandă RCON permisă (ex: list, tps, say Salut)..."
-              className="input-aurora font-mono text-xs"
+              className="rpg-input font-mono text-xs"
             />
-            <button type="submit" disabled={!rconCmd.trim()} className="btn-aurora">
-              <Send className="h-4 w-4" />
+            <button type="submit" disabled={!rconCmd.trim()} className="rpg-btn-gold shrink-0 text-xs">
+              <Send className="h-3.5 w-3.5" />
               Rulează
             </button>
           </form>
-        </div>
+        </RpgFrame>
       )}
     </div>
   );

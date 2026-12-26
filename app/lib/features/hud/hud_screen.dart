@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -195,7 +196,7 @@ class _HudScreenState extends ConsumerState<HudScreen> {
                   style: monoStyle(
                     fontSize: 24,
                     fontWeight: FontWeight.w800,
-                    color: IceColors.iceCyan,
+                    color: IceColors.goldLight,
                   ),
                 ),
               ],
@@ -233,7 +234,9 @@ class _HudScreenState extends ConsumerState<HudScreen> {
   Widget build(BuildContext context) {
     final user = ref.watch(authProvider).valueOrNull;
     if (user == null) {
-      return const Center(child: CupertinoActivityIndicator());
+      return const Center(
+        child: CupertinoActivityIndicator(color: IceColors.gold),
+      );
     }
 
     final networth = user.glaci + _bankBalance + _portfolioValue;
@@ -251,6 +254,7 @@ class _HudScreenState extends ConsumerState<HudScreen> {
       auctionsWon: _auctionsWon,
       tradeVolume: _tradeVolume,
     );
+    final bottomPad = MediaQuery.of(context).padding.bottom + 88;
 
     return IceBackground(
       child: SafeArea(
@@ -262,46 +266,61 @@ class _HudScreenState extends ConsumerState<HudScreen> {
           slivers: [
             CupertinoSliverRefreshControl(onRefresh: _loadHudData),
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
+              padding: EdgeInsets.fromLTRB(16, 12, 16, bottomPad),
               sliver: SliverList(
                 delegate: SliverChildListDelegate([
                   _buildTopBar(user),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 12),
                   _buildProfileHero(user, legendPower),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 12),
                   _buildKpiGrid(user, networth, legendPower),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 14),
                   _buildCourierCard(user),
                   const SizedBox(height: 18),
                   IceSectionHeader(
                     title: 'Măiestrie 5-Elemente',
-                    subtitle: 'Progres RPG din Codex, Extractoare & Vânătoare',
+                    subtitle: 'Runestone Codex • Extractoare & Vânătoare',
                     trailing: _codexRank > 0
-                        ? Text(
-                            'Rang #$_codexRank',
-                            style: monoStyle(
-                              fontSize: 12,
-                              color: IceColors.gold,
+                        ? Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: IceColors.stoneAbyss,
+                              borderRadius: BorderRadius.circular(3),
+                              border: Border.all(
+                                color: IceColors.gold.withValues(alpha: 0.55),
+                              ),
+                            ),
+                            child: Text(
+                              'RANG #$_codexRank',
+                              style: monoStyle(
+                                fontSize: 10.5,
+                                color: IceColors.goldLight,
+                              ),
                             ),
                           )
                         : null,
                   ),
                   ...elements.map(_buildElementRow),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 16),
                   const IceSectionHeader(
                     title: 'Jurnal Economic Recent',
-                    subtitle: 'Tranzacții verificate server-side',
+                    subtitle: 'Registru verificat al Citadelei',
                   ),
                   if (_loading && _ledger.isEmpty)
                     const Padding(
                       padding: EdgeInsets.all(24),
-                      child: Center(child: CupertinoActivityIndicator()),
+                      child: Center(
+                        child: CupertinoActivityIndicator(color: IceColors.gold),
+                      ),
                     )
                   else if (_ledger.isEmpty)
-                    const IceCard(
+                    IceCard(
                       child: Text(
-                        'Nicio tranzacție recentă în jurnal.',
-                        style: TextStyle(
+                        'Nicio tranzacție recentă în registru.',
+                        style: bodyStyle(
                           color: IceColors.textMuted,
                           fontSize: 13,
                         ),
@@ -325,10 +344,18 @@ class _HudScreenState extends ConsumerState<HudScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('LIVE HUD & CODEX', style: headingStyle(fontSize: 19)),
-              const Text(
-                'IceLegends SMP RPG v4',
-                style: TextStyle(color: IceColors.textMuted, fontSize: 12),
+              Text(
+                'CRONICA EROULUI',
+                style: headingStyle(
+                  fontSize: 19,
+                  fontWeight: FontWeight.w800,
+                  color: IceColors.goldLight,
+                  letterSpacing: 1.2,
+                ),
+              ),
+              Text(
+                'Citadela Boreală • Live HUD & Codex',
+                style: bodyStyle(color: IceColors.textMuted, fontSize: 11.5),
               ),
             ],
           ),
@@ -336,12 +363,12 @@ class _HudScreenState extends ConsumerState<HudScreen> {
         if (_unreadNotifications > 0)
           Container(
             margin: const EdgeInsets.only(right: 8),
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             decoration: BoxDecoration(
               color: IceColors.crimson.withValues(alpha: 0.18),
-              borderRadius: BorderRadius.circular(999),
+              borderRadius: BorderRadius.circular(4),
               border: Border.all(
-                color: IceColors.crimson.withValues(alpha: 0.5),
+                color: IceColors.crimson.withValues(alpha: 0.65),
               ),
             ),
             child: Row(
@@ -349,7 +376,7 @@ class _HudScreenState extends ConsumerState<HudScreen> {
               children: [
                 const Icon(
                   CupertinoIcons.bell_fill,
-                  size: 12,
+                  size: 11,
                   color: IceColors.crimson,
                 ),
                 const SizedBox(width: 4),
@@ -360,95 +387,116 @@ class _HudScreenState extends ConsumerState<HudScreen> {
               ],
             ),
           ),
-        CupertinoButton(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          color: IceColors.bgElevated,
-          borderRadius: BorderRadius.circular(10),
-          onPressed: _generatingLink ? null : _generateLinkCode,
-          child: _generatingLink
-              ? const CupertinoActivityIndicator(radius: 8)
-              : const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(CupertinoIcons.link,
-                        size: 14, color: IceColors.iceCyan),
-                    SizedBox(width: 4),
-                    Text(
-                      'MC Link',
-                      style: TextStyle(
-                        color: IceColors.iceCyan,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
+        RpgGoldButton.iron(
+          label: 'MC Link',
+          icon: CupertinoIcons.link,
+          compact: true,
+          height: 34,
+          loading: _generatingLink,
+          onPressed: _generateLinkCode,
         ),
-        const SizedBox(width: 6),
+        const SizedBox(width: 4),
         CupertinoButton(
-          padding: const EdgeInsets.all(8),
+          padding: const EdgeInsets.all(6),
           onPressed: () async {
             await ref.read(authProvider.notifier).logout();
           },
           child: const Icon(
             CupertinoIcons.square_arrow_right,
             color: IceColors.textMuted,
-            size: 20,
+            size: 19,
           ),
         ),
       ],
     );
   }
 
+  /// RPG Character Sheet Hero Banner with gold-framed avatar & RPG XP bar.
   Widget _buildProfileHero(UserSummary user, int legendPower) {
     final rColor = roleColor(user.role);
     return IceCard(
-      borderColor: IceColors.iceCyan.withValues(alpha: 0.35),
+      padding: const EdgeInsets.all(15),
+      borderColor: IceColors.gold.withValues(alpha: 0.56),
       child: Column(
         children: [
           Row(
             children: [
+              // Gold-framed MC avatar with online emerald gem
               Stack(
+                clipBehavior: Clip.none,
                 children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(14),
-                    child: CachedNetworkImage(
-                      imageUrl: user.crafatarAvatarUrl,
-                      width: 60,
-                      height: 60,
-                      fit: BoxFit.cover,
-                      placeholder: (_, __) => Container(
-                        width: 60,
-                        height: 60,
-                        color: IceColors.bgElevated,
-                        child: const CupertinoActivityIndicator(),
+                  Container(
+                    padding: const EdgeInsets.all(2.5),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(8),
+                      gradient: const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          IceColors.goldLight,
+                          IceColors.gold,
+                          IceColors.goldDark,
+                        ],
                       ),
-                      errorWidget: (_, __, ___) => Container(
-                        width: 60,
-                        height: 60,
-                        color: IceColors.bgElevated,
-                        child: const Icon(
-                          Icons.person_rounded,
-                          color: IceColors.iceCyan,
-                          size: 32,
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.45),
+                          blurRadius: 8,
+                          offset: const Offset(0, 3),
+                        ),
+                      ],
+                    ),
+                    child: Container(
+                      padding: const EdgeInsets.all(1.5),
+                      decoration: BoxDecoration(
+                        color: IceColors.stoneAbyss,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(4),
+                        child: CachedNetworkImage(
+                          imageUrl: user.crafatarAvatarUrl,
+                          width: 58,
+                          height: 58,
+                          fit: BoxFit.cover,
+                          placeholder: (_, __) => Container(
+                            width: 58,
+                            height: 58,
+                            color: IceColors.surfaceAlt,
+                            child: const CupertinoActivityIndicator(
+                              color: IceColors.gold,
+                            ),
+                          ),
+                          errorWidget: (_, __, ___) => Container(
+                            width: 58,
+                            height: 58,
+                            color: IceColors.surfaceAlt,
+                            child: const Icon(
+                              Icons.shield_rounded,
+                              color: IceColors.gold,
+                              size: 30,
+                            ),
+                          ),
                         ),
                       ),
                     ),
                   ),
                   Positioned(
-                    right: 2,
-                    bottom: 2,
-                    child: Container(
-                      width: 12,
-                      height: 12,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: user.online
-                            ? IceColors.mint
-                            : IceColors.textMuted,
-                        border: Border.all(
-                          color: IceColors.bgSurface,
-                          width: 2,
+                    right: -2,
+                    bottom: -2,
+                    child: Transform.rotate(
+                      angle: math.pi / 4,
+                      child: Container(
+                        width: 11,
+                        height: 11,
+                        decoration: BoxDecoration(
+                          color: user.online
+                              ? IceColors.mint
+                              : IceColors.textMuted,
+                          border: Border.all(
+                            color: IceColors.stoneAbyss,
+                            width: 1.8,
+                          ),
                         ),
                       ),
                     ),
@@ -467,8 +515,8 @@ class _HudScreenState extends ConsumerState<HudScreen> {
                           Text(
                             '[${user.clanTag}] ',
                             style: monoStyle(
-                              fontSize: 13,
-                              color: IceColors.gold,
+                              fontSize: 12,
+                              color: IceColors.goldLight,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
@@ -478,12 +526,16 @@ class _HudScreenState extends ConsumerState<HudScreen> {
                             user.displayName,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: headingStyle(fontSize: 18),
+                            style: headingStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w800,
+                              color: IceColors.textPrimary,
+                            ),
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 3),
+                    const SizedBox(height: 5),
                     Row(
                       children: [
                         Container(
@@ -492,18 +544,20 @@ class _HudScreenState extends ConsumerState<HudScreen> {
                             vertical: 2,
                           ),
                           decoration: BoxDecoration(
-                            color: rColor.withValues(alpha: 0.16),
-                            borderRadius: BorderRadius.circular(6),
+                            color: rColor.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(3),
                             border: Border.all(
-                              color: rColor.withValues(alpha: 0.5),
+                              color: rColor.withValues(alpha: 0.6),
+                              width: 0.85,
                             ),
                           ),
                           child: Text(
                             roleLabel(user.role),
-                            style: TextStyle(
+                            style: headingStyle(
                               color: rColor,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
+                              fontSize: 8.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.8,
                             ),
                           ),
                         ),
@@ -515,9 +569,9 @@ class _HudScreenState extends ConsumerState<HudScreen> {
                                 : '@${user.username}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: bodyStyle(
                               color: IceColors.textMuted,
-                              fontSize: 12,
+                              fontSize: 11.5,
                             ),
                           ),
                         ),
@@ -526,30 +580,45 @@ class _HudScreenState extends ConsumerState<HudScreen> {
                   ],
                 ),
               ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  const Text(
-                    'LVL',
-                    style: TextStyle(
-                      color: IceColors.textMuted,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                    ),
+              // Carved level medallion
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: IceColors.stoneAbyss,
+                  borderRadius: BorderRadius.circular(5),
+                  border: Border.all(
+                    color: IceColors.gold.withValues(alpha: 0.58),
+                    width: 1,
                   ),
-                  Text(
-                    '${user.level}',
-                    style: monoStyle(
-                      fontSize: 22,
-                      color: IceColors.iceCyan,
-                      fontWeight: FontWeight.w800,
+                ),
+                child: Column(
+                  children: [
+                    Text(
+                      'LVL',
+                      style: headingStyle(
+                        color: IceColors.gold,
+                        fontSize: 8.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.0,
+                      ),
                     ),
-                  ),
-                ],
+                    Text(
+                      '${user.level}',
+                      style: monoStyle(
+                        fontSize: 20,
+                        color: IceColors.goldLight,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const RpgDivider(verticalPadding: 11),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -558,22 +627,17 @@ class _HudScreenState extends ConsumerState<HudScreen> {
                 style: monoStyle(fontSize: 11, color: IceColors.textSecondary),
               ),
               Text(
-                'Reputație: ${user.reputation} • LP ${formatGlaci(legendPower)}',
+                'REP ${user.reputation} • LP ${formatGlaci(legendPower)}',
                 style: monoStyle(fontSize: 11, color: IceColors.frost),
               ),
             ],
           ),
           const SizedBox(height: 6),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(999),
-            child: LinearProgressIndicator(
-              value: user.xpProgress,
-              minHeight: 7,
-              backgroundColor: IceColors.bgDeep,
-              valueColor: const AlwaysStoppedAnimation<Color>(
-                IceColors.iceCyan,
-              ),
-            ),
+          RpgProgressBar(
+            value: user.xpProgress,
+            color: IceColors.gold,
+            endColor: IceColors.frost,
+            height: 9,
           ),
         ],
       ),
@@ -624,7 +688,7 @@ class _HudScreenState extends ConsumerState<HudScreen> {
                 label: 'Banca • Seif',
                 value: formatCompactGlaci(_bankBalance),
                 icon: Icons.account_balance_rounded,
-                accent: IceColors.iceCyan,
+                accent: IceColors.frost,
                 footnote: '$_bankTierName • $_vaultReadyCount în Seif',
               ),
             ),
@@ -636,20 +700,31 @@ class _HudScreenState extends ConsumerState<HudScreen> {
 
   Widget _buildCourierCard(UserSummary user) {
     return IceCard(
-      borderColor: IceColors.gold.withValues(alpha: 0.38),
+      borderColor: IceColors.gold.withValues(alpha: 0.62),
+      elevated: true,
       child: Row(
         children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: IceColors.gold.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: const Icon(
-              CupertinoIcons.gift_fill,
-              color: IceColors.gold,
-              size: 22,
+          Transform.rotate(
+            angle: math.pi / 4,
+            child: Container(
+              width: 36,
+              height: 36,
+              margin: const EdgeInsets.symmetric(horizontal: 6),
+              decoration: BoxDecoration(
+                color: IceColors.stoneAbyss,
+                border: Border.all(
+                  color: IceColors.gold.withValues(alpha: 0.72),
+                  width: 1.1,
+                ),
+              ),
+              child: Transform.rotate(
+                angle: -math.pi / 4,
+                child: const Icon(
+                  CupertinoIcons.gift_fill,
+                  color: IceColors.goldLight,
+                  size: 18,
+                ),
+              ),
             ),
           ),
           const SizedBox(width: 12),
@@ -658,66 +733,84 @@ class _HudScreenState extends ConsumerState<HudScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Curierul Nordului',
-                  style: headingStyle(fontSize: 15, color: IceColors.gold),
+                  'CURIERUL NORDULUI',
+                  style: headingStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    color: IceColors.goldLight,
+                    letterSpacing: 0.8,
+                  ),
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Serie activă: ${user.streakDays} zile • Recompensă zilnică Glaci & Shards',
-                  style: const TextStyle(
+                  'Serie: ${user.streakDays} zile • Recompensă zilnică Glaci & Shards',
+                  style: bodyStyle(
                     color: IceColors.textMuted,
-                    fontSize: 12,
+                    fontSize: 11.5,
                   ),
                 ),
               ],
             ),
           ),
           const SizedBox(width: 8),
-          CupertinoButton(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            color: IceColors.gold,
-            borderRadius: BorderRadius.circular(10),
-            onPressed: _claimingCourier ? null : _claimDailyCourier,
-            child: _claimingCourier
-                ? const CupertinoActivityIndicator(
-                    radius: 8,
-                    color: IceColors.bgDeep,
-                  )
-                : const Text(
-                    'Revendică',
-                    style: TextStyle(
-                      color: IceColors.bgDeep,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 12,
-                    ),
-                  ),
+          RpgGoldButton(
+            label: 'Revendică',
+            compact: true,
+            height: 36,
+            loading: _claimingCourier,
+            onPressed: _claimDailyCourier,
           ),
         ],
       ),
     );
   }
 
+  /// Runestone mastery card with diamond rune emblem socket & forged progress bar.
   Widget _buildElementRow(ElementSkill skill) {
     return IceCard(
       margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+      borderColor: skill.color.withValues(alpha: 0.36),
       child: Column(
         children: [
           Row(
             children: [
-              Icon(skill.icon, color: skill.color, size: 18),
-              const SizedBox(width: 10),
+              Transform.rotate(
+                angle: math.pi / 4,
+                child: Container(
+                  width: 28,
+                  height: 28,
+                  margin: const EdgeInsets.symmetric(horizontal: 4),
+                  decoration: BoxDecoration(
+                    color: IceColors.stoneAbyss,
+                    border: Border.all(
+                      color: skill.color.withValues(alpha: 0.65),
+                      width: 1.0,
+                    ),
+                  ),
+                  child: Transform.rotate(
+                    angle: -math.pi / 4,
+                    child: Icon(skill.icon, color: skill.color, size: 15),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      skill.name,
-                      style: headingStyle(fontSize: 14, color: skill.color),
+                      skill.name.toUpperCase(),
+                      style: headingStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: skill.color,
+                        letterSpacing: 0.9,
+                      ),
                     ),
                     Text(
                       skill.subtitle,
-                      style: const TextStyle(
+                      style: bodyStyle(
                         color: IceColors.textMuted,
                         fontSize: 11,
                       ),
@@ -725,21 +818,31 @@ class _HudScreenState extends ConsumerState<HudScreen> {
                   ],
                 ),
               ),
-              Text(
-                'Lvl ${skill.level}/${skill.maxLevel}',
-                style: monoStyle(fontSize: 12, color: IceColors.textPrimary),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                decoration: BoxDecoration(
+                  color: IceColors.stoneAbyss,
+                  borderRadius: BorderRadius.circular(3),
+                  border: Border.all(
+                    color: skill.color.withValues(alpha: 0.35),
+                    width: 0.8,
+                  ),
+                ),
+                child: Text(
+                  'LVL ${skill.level}/${skill.maxLevel}',
+                  style: monoStyle(
+                    fontSize: 11,
+                    color: IceColors.textPrimary,
+                  ),
+                ),
               ),
             ],
           ),
-          const SizedBox(height: 8),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(999),
-            child: LinearProgressIndicator(
-              value: skill.progress,
-              minHeight: 5,
-              backgroundColor: IceColors.bgDeep,
-              valueColor: AlwaysStoppedAnimation<Color>(skill.color),
-            ),
+          const SizedBox(height: 9),
+          RpgProgressBar(
+            value: skill.progress,
+            color: skill.color,
+            height: 6,
           ),
         ],
       ),
@@ -752,20 +855,27 @@ class _HudScreenState extends ConsumerState<HudScreen> {
     final note = entry['note']?.toString() ?? entry['kind']?.toString() ?? '';
     final createdAt = DateTime.tryParse(entry['createdAt']?.toString() ?? '');
     final positive = deltaGlaci >= 0;
+    final accent = positive ? IceColors.mint : IceColors.crimson;
 
     return IceCard(
-      margin: const EdgeInsets.only(bottom: 8),
+      margin: const EdgeInsets.only(bottom: 7),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      showRivets: false,
+      borderColor: accent.withValues(alpha: 0.30),
       child: Row(
         children: [
-          Icon(
-            positive
-                ? CupertinoIcons.arrow_down_left_circle_fill
-                : CupertinoIcons.arrow_up_right_circle_fill,
-            color: positive ? IceColors.mint : IceColors.crimson,
-            size: 18,
+          Transform.rotate(
+            angle: math.pi / 4,
+            child: Container(
+              width: 8,
+              height: 8,
+              margin: const EdgeInsets.only(left: 2, right: 12),
+              decoration: BoxDecoration(
+                color: accent,
+                border: Border.all(color: IceColors.goldDark, width: 0.6),
+              ),
+            ),
           ),
-          const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -774,18 +884,18 @@ class _HudScreenState extends ConsumerState<HudScreen> {
                   note,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: bodyStyle(
                     color: IceColors.textPrimary,
-                    fontSize: 13,
+                    fontSize: 12.5,
                     fontWeight: FontWeight.w500,
                   ),
                 ),
                 if (createdAt != null)
                   Text(
                     timeago.format(createdAt, locale: 'ro'),
-                    style: const TextStyle(
+                    style: bodyStyle(
                       color: IceColors.textMuted,
-                      fontSize: 11,
+                      fontSize: 10.5,
                     ),
                   ),
               ],
@@ -799,13 +909,13 @@ class _HudScreenState extends ConsumerState<HudScreen> {
                   '${positive ? '+' : ''}${formatGlaci(deltaGlaci)} G',
                   style: monoStyle(
                     fontSize: 12,
-                    color: positive ? IceColors.mint : IceColors.crimson,
+                    color: accent,
                   ),
                 ),
               if (deltaShards != 0)
                 Text(
                   '${deltaShards > 0 ? '+' : ''}$deltaShards S',
-                  style: monoStyle(fontSize: 11, color: IceColors.gold),
+                  style: monoStyle(fontSize: 11, color: IceColors.goldLight),
                 ),
             ],
           ),

@@ -110,44 +110,30 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     _buildBrandHeader(),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 22),
                     IceCard(
-                      padding: const EdgeInsets.all(18),
-                      borderColor: IceColors.iceCyan.withValues(alpha: 0.28),
+                      padding: const EdgeInsets.fromLTRB(18, 18, 18, 20),
+                      borderColor: IceColors.gold.withValues(alpha: 0.52),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          CupertinoSlidingSegmentedControl<int>(
-                            groupValue: _segment,
-                            backgroundColor: IceColors.bgDeep,
-                            thumbColor:
-                                IceColors.iceCyan.withValues(alpha: 0.22),
-                            children: const {
-                              0: Padding(
-                                padding: EdgeInsets.symmetric(vertical: 8),
-                                child: Text(
-                                  'Autentificare',
-                                  style: TextStyle(
-                                    color: IceColors.textPrimary,
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 13,
-                                  ),
-                                ),
-                              ),
-                              1: Padding(
-                                padding: EdgeInsets.symmetric(vertical: 8),
-                                child: Text(
-                                  'Cont Nou',
-                                  style: TextStyle(
-                                    color: IceColors.textPrimary,
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 13,
-                                  ),
-                                ),
-                              ),
-                            },
-                            onValueChanged: (val) {
-                              if (val == null) return;
+                          Text(
+                            _segment == 0
+                                ? 'POARTA CITADELEI'
+                                : 'ÎNSCRIERE ÎN ORDIN',
+                            textAlign: TextAlign.center,
+                            style: headingStyle(
+                              fontSize: 12,
+                              color: IceColors.goldLight,
+                              letterSpacing: 1.6,
+                            ),
+                          ),
+                          const RpgDivider(verticalPadding: 10),
+                          RpgSegmentedBar(
+                            labels: const ['Autentificare', 'Cont Nou'],
+                            selectedIndex: _segment,
+                            onChanged: (val) {
+                              if (val == _segment) return;
                               setState(() {
                                 _segment = val;
                                 _errorMessage = null;
@@ -188,7 +174,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                             icon: CupertinoIcons.lock_fill,
                             obscureText: _obscurePassword,
                             suffix: CupertinoButton(
-                              padding: EdgeInsets.zero,
+                              padding: const EdgeInsets.only(right: 6),
                               onPressed: () {
                                 setState(
                                   () => _obscurePassword = !_obscurePassword,
@@ -198,7 +184,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                                 _obscurePassword
                                     ? CupertinoIcons.eye_fill
                                     : CupertinoIcons.eye_slash_fill,
-                                size: 18,
+                                size: 17,
                                 color: IceColors.textMuted,
                               ),
                             ),
@@ -212,9 +198,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                               icon: CupertinoIcons.link,
                             ),
                             const SizedBox(height: 6),
-                            const Text(
+                            Text(
                               'După crearea contului poți genera un cod live de conectare în HUD pentru sincronizarea cu serverul Minecraft.',
-                              style: TextStyle(
+                              style: bodyStyle(
                                 color: IceColors.textMuted,
                                 fontSize: 11,
                               ),
@@ -227,10 +213,10 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                               decoration: BoxDecoration(
                                 color:
                                     IceColors.crimson.withValues(alpha: 0.14),
-                                borderRadius: BorderRadius.circular(10),
+                                borderRadius: BorderRadius.circular(5),
                                 border: Border.all(
                                   color:
-                                      IceColors.crimson.withValues(alpha: 0.45),
+                                      IceColors.crimson.withValues(alpha: 0.58),
                                 ),
                               ),
                               child: Row(
@@ -244,7 +230,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                                   Expanded(
                                     child: Text(
                                       _errorMessage!,
-                                      style: const TextStyle(
+                                      style: bodyStyle(
                                         color: IceColors.textPrimary,
                                         fontSize: 12,
                                       ),
@@ -254,40 +240,28 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                               ),
                             ),
                           ],
-                          const SizedBox(height: 18),
-                          SizedBox(
-                            height: 48,
-                            child: CupertinoButton(
-                              padding: EdgeInsets.zero,
-                              borderRadius: BorderRadius.circular(12),
-                              color: IceColors.iceCyan,
-                              onPressed: _submitting ? null : _submit,
-                              child: _submitting
-                                  ? const CupertinoActivityIndicator(
-                                      color: IceColors.bgDeep,
-                                    )
-                                  : Text(
-                                      _segment == 0
-                                          ? 'Intră în IceLegends'
-                                          : 'Creează Cont RPG',
-                                      style: const TextStyle(
-                                        color: IceColors.bgDeep,
-                                        fontWeight: FontWeight.w700,
-                                        fontSize: 15,
-                                      ),
-                                    ),
-                            ),
+                          const SizedBox(height: 20),
+                          RpgGoldButton(
+                            label: _segment == 0
+                                ? 'Intră în IceLegends'
+                                : 'Creează Cont RPG',
+                            icon: _segment == 0
+                                ? Icons.shield_outlined
+                                : Icons.auto_awesome_rounded,
+                            loading: _submitting,
+                            onPressed: _submit,
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 18),
                     Text(
-                      'IceLegends SMP RPG v4 • Companion iOS\nEndpoint: $kApiBaseUrl',
+                      'ICELEGENDS SMP RPG v4 • COMPANION iOS\n$kApiBaseUrl',
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: IceColors.textMuted,
-                        fontSize: 11,
+                      style: monoStyle(
+                        color: IceColors.textMuted.withValues(alpha: 0.8),
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
                   ],
@@ -303,44 +277,33 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   Widget _buildBrandHeader() {
     return Column(
       children: [
-        Container(
-          width: 68,
-          height: 68,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(20),
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [IceColors.iceCyan, IceColors.auroraViolet],
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: IceColors.iceCyan.withValues(alpha: 0.35),
-                blurRadius: 24,
-                offset: const Offset(0, 6),
-              ),
-            ],
-          ),
-          child: const Icon(
-            Icons.ac_unit_rounded,
-            size: 36,
-            color: IceColors.bgDeep,
-          ),
-        ),
+        const RpgCrest(size: 80),
         const SizedBox(height: 14),
         Text(
-          'ICELEGENDS v4',
+          'ICELEGENDS',
           style: headingStyle(
-            fontSize: 26,
+            fontSize: 28,
             fontWeight: FontWeight.w800,
-            letterSpacing: 1.4,
+            color: IceColors.goldLight,
+            letterSpacing: 3.4,
+          ),
+        ),
+        const SizedBox(height: 3),
+        Text(
+          'CRONICA NORDULUI • SMP RPG v4',
+          textAlign: TextAlign.center,
+          style: headingStyle(
+            fontSize: 10.5,
+            fontWeight: FontWeight.w600,
+            color: IceColors.frost,
+            letterSpacing: 1.8,
           ),
         ),
         const SizedBox(height: 4),
-        const Text(
-          'Second-Screen SMP RPG • Economie & RCON Live',
+        Text(
+          'Economie vie, Bresle & RCON din Citadela Boreală',
           textAlign: TextAlign.center,
-          style: TextStyle(color: IceColors.frost, fontSize: 13),
+          style: bodyStyle(color: IceColors.textMuted, fontSize: 12.5),
         ),
       ],
     );
@@ -359,11 +322,12 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          label,
-          style: const TextStyle(
+          label.toUpperCase(),
+          style: headingStyle(
             color: IceColors.textSecondary,
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
+            fontSize: 10,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.9,
           ),
         ),
         const SizedBox(height: 6),
@@ -373,21 +337,21 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           keyboardType: keyboardType,
           autocorrect: false,
           placeholder: placeholder,
-          placeholderStyle: const TextStyle(
-            color: IceColors.textMuted,
+          placeholderStyle: bodyStyle(
+            color: IceColors.textMuted.withValues(alpha: 0.78),
             fontSize: 13,
           ),
-          style: const TextStyle(color: IceColors.textPrimary, fontSize: 14),
+          style: bodyStyle(color: IceColors.textPrimary, fontSize: 14),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
           prefix: Padding(
             padding: const EdgeInsets.only(left: 12),
-            child: Icon(icon, size: 17, color: IceColors.iceCyan),
+            child: Icon(icon, size: 16, color: IceColors.gold),
           ),
           suffix: suffix,
           decoration: BoxDecoration(
-            color: IceColors.bgElevated,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: IceColors.borderFrost),
+            color: IceColors.stoneAbyss,
+            borderRadius: BorderRadius.circular(5),
+            border: Border.all(color: IceColors.borderIron, width: 1),
           ),
         ),
       ],

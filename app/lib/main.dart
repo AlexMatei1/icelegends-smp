@@ -20,7 +20,7 @@ Future<void> main() async {
     const SystemUiOverlayStyle(
       statusBarBrightness: Brightness.dark,
       statusBarIconBrightness: Brightness.light,
-      systemNavigationBarColor: IceColors.bgDeep,
+      systemNavigationBarColor: IceColors.bg,
       systemNavigationBarIconBrightness: Brightness.light,
     ),
   );
@@ -62,32 +62,36 @@ class _IceSplashScreen extends StatelessWidget {
     return Scaffold(
       body: IceBackground(
         child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 64,
-                height: 64,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(18),
-                  gradient: const LinearGradient(
-                    colors: [IceColors.iceCyan, IceColors.auroraViolet],
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 48),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const RpgCrest(size: 86),
+                const SizedBox(height: 18),
+                Text(
+                  'ICELEGENDS',
+                  style: headingStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w800,
+                    color: IceColors.goldLight,
+                    letterSpacing: 3.2,
                   ),
                 ),
-                child: const Icon(
-                  Icons.ac_unit_rounded,
-                  size: 34,
-                  color: IceColors.bgDeep,
+                const SizedBox(height: 2),
+                Text(
+                  'SMP RPG • CITADELA v4',
+                  style: headingStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                    color: IceColors.frost,
+                    letterSpacing: 2.2,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'ICELEGENDS v4',
-                style: headingStyle(fontSize: 22, letterSpacing: 1.3),
-              ),
-              const SizedBox(height: 16),
-              const CupertinoActivityIndicator(color: IceColors.iceCyan),
-            ],
+                const RpgDivider(verticalPadding: 14),
+                const CupertinoActivityIndicator(color: IceColors.gold),
+              ],
+            ),
           ),
         ),
       ),

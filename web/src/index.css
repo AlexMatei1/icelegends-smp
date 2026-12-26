@@ -5,68 +5,485 @@
 @layer base {
   html,
   body {
-    background-color: #020810;
-    color: #f1f5f9;
+    background-color: #0b0f17;
+    color: #eae6dc;
     min-height: 100vh;
+    overflow-x: hidden;
   }
 
   body {
+    /* Muted forged-stone vignette & quiet high-altitude frost ambiance */
     background-image:
-      radial-gradient(ellipse 80% 50% at 15% -10%, rgba(100, 223, 223, 0.14), transparent 60%),
-      radial-gradient(ellipse 65% 45% at 85% 0%, rgba(129, 140, 248, 0.12), transparent 55%),
-      radial-gradient(ellipse 60% 40% at 50% 100%, rgba(100, 255, 218, 0.06), transparent 60%);
+      radial-gradient(ellipse 90% 55% at 50% -18%, rgba(124, 198, 254, 0.08), transparent 62%),
+      radial-gradient(ellipse 70% 45% at 15% 18%, rgba(212, 175, 55, 0.035), transparent 58%),
+      radial-gradient(ellipse 65% 45% at 88% 12%, rgba(124, 198, 254, 0.04), transparent 55%),
+      radial-gradient(ellipse 100% 70% at 50% 108%, rgba(4, 6, 11, 0.92), transparent 65%),
+      repeating-linear-gradient(
+        0deg,
+        rgba(255, 255, 255, 0.012) 0px,
+        rgba(255, 255, 255, 0.012) 1px,
+        transparent 1px,
+        transparent 3px
+      ),
+      repeating-linear-gradient(
+        90deg,
+        rgba(0, 0, 0, 0.04) 0px,
+        rgba(0, 0, 0, 0.04) 1px,
+        transparent 1px,
+        transparent 4px
+      );
     background-attachment: fixed;
+  }
+
+  select option {
+    background-color: #121826;
+    color: #eae6dc;
+  }
+}
+
+/* Ambient falling frost dust (subtle, GPU-composited, non-interactive) */
+.frost-dust {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+}
+
+.frost-dust::before,
+.frost-dust::after {
+  content: '';
+  position: absolute;
+  inset: -120px 0 0 0;
+  background-repeat: repeat;
+  will-change: transform;
+}
+
+.frost-dust::before {
+  background-image:
+    radial-gradient(1.3px 1.3px at 14% 12%, rgba(203, 232, 255, 0.28), transparent 60%),
+    radial-gradient(1px 1px at 37% 44%, rgba(203, 232, 255, 0.2), transparent 60%),
+    radial-gradient(1.6px 1.6px at 62% 23%, rgba(243, 213, 141, 0.14), transparent 60%),
+    radial-gradient(1px 1px at 81% 68%, rgba(203, 232, 255, 0.22), transparent 60%),
+    radial-gradient(1.2px 1.2px at 25% 79%, rgba(203, 232, 255, 0.16), transparent 60%),
+    radial-gradient(1.4px 1.4px at 91% 31%, rgba(203, 232, 255, 0.18), transparent 60%);
+  background-size: 460px 420px;
+  animation: frostDriftSlow 44s linear infinite;
+}
+
+.frost-dust::after {
+  background-image:
+    radial-gradient(1px 1px at 8% 36%, rgba(203, 232, 255, 0.14), transparent 60%),
+    radial-gradient(1.5px 1.5px at 49% 17%, rgba(203, 232, 255, 0.18), transparent 60%),
+    radial-gradient(1px 1px at 73% 84%, rgba(203, 232, 255, 0.16), transparent 60%),
+    radial-gradient(1.2px 1.2px at 33% 62%, rgba(243, 213, 141, 0.11), transparent 60%);
+  background-size: 560px 520px;
+  animation: frostDriftSlow 68s linear infinite reverse;
+}
+
+@keyframes frostDriftSlow {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(28px, 120px, 0);
+  }
+}
+
+@keyframes metallicShimmer {
+  0% {
+    transform: translateX(-140%) skewX(-18deg);
+  }
+  55%,
+  100% {
+    transform: translateX(260%) skewX(-18deg);
+  }
+}
+
+@keyframes runePulse {
+  0%,
+  100% {
+    opacity: 0.78;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .frost-dust::before,
+  .frost-dust::after,
+  .rarity-shimmer::after,
+  .rune-pulse {
+    animation: none !important;
   }
 }
 
 @layer components {
-  .glass-card {
-    @apply bg-[#071426]/80 backdrop-blur-xl border border-[#64DFDF]/20 rounded-2xl shadow-aurora;
+  /* Core forged basalt stone panel with antique gold hairline corners */
+  .rpg-panel {
+    position: relative;
+    border-radius: 3px;
+    border: 1px solid rgba(212, 175, 55, 0.28);
+    background:
+      /* Four etched antique gold corner L-brackets */
+      linear-gradient(#d4af37, #d4af37) top left / 11px 1px no-repeat,
+      linear-gradient(#d4af37, #d4af37) top left / 1px 11px no-repeat,
+      linear-gradient(#d4af37, #d4af37) top right / 11px 1px no-repeat,
+      linear-gradient(#d4af37, #d4af37) top right / 1px 11px no-repeat,
+      linear-gradient(#d4af37, #d4af37) bottom left / 11px 1px no-repeat,
+      linear-gradient(#d4af37, #d4af37) bottom left / 1px 11px no-repeat,
+      linear-gradient(#d4af37, #d4af37) bottom right / 11px 1px no-repeat,
+      linear-gradient(#d4af37, #d4af37) bottom right / 1px 11px no-repeat,
+      /* Subtle top forged stone light wash */
+      linear-gradient(180deg, rgba(28, 38, 58, 0.94) 0%, rgba(18, 24, 38, 0.97) 42%, rgba(13, 18, 29, 0.99) 100%);
+    box-shadow:
+      0 0 0 1px rgba(4, 6, 11, 0.92),
+      0 14px 36px -14px rgba(0, 0, 0, 0.85),
+      inset 0 1px 0 rgba(243, 213, 141, 0.14),
+      inset 0 -1px 0 rgba(0, 0, 0, 0.6);
   }
 
-  .glass-panel {
-    @apply bg-[#071426]/65 backdrop-blur-lg border border-sky-400/15 rounded-xl;
+  .rpg-panel-elevated {
+    position: relative;
+    border-radius: 3px;
+    border: 1px solid rgba(212, 175, 55, 0.22);
+    background: linear-gradient(180deg, rgba(27, 36, 55, 0.92) 0%, rgba(18, 24, 38, 0.96) 100%);
+    box-shadow:
+      0 8px 24px -12px rgba(0, 0, 0, 0.78),
+      inset 0 1px 0 rgba(243, 213, 141, 0.12),
+      inset 0 -1px 0 rgba(0, 0, 0, 0.5);
   }
 
-  .btn-aurora {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#64DFDF] to-[#64FFDA] px-4 py-2 text-sm font-semibold text-[#020810] transition hover:brightness-110 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed;
+  .rpg-panel-recessed {
+    border-radius: 2px;
+    border: 1px solid rgba(158, 168, 184, 0.14);
+    background: rgba(9, 13, 21, 0.82);
+    box-shadow:
+      inset 0 2px 6px rgba(0, 0, 0, 0.55),
+      0 1px 0 rgba(243, 213, 141, 0.05);
   }
 
-  .btn-ghost {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-[#64DFDF]/25 bg-[#071426]/80 px-3.5 py-2 text-sm font-medium text-[#F1F5F9] transition hover:border-[#64DFDF]/60 hover:bg-[#0B1D36] active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed;
+  .rpg-panel-frost {
+    border-color: rgba(124, 198, 254, 0.36);
+    background:
+      linear-gradient(#7cc6fe, #7cc6fe) top left / 11px 1px no-repeat,
+      linear-gradient(#7cc6fe, #7cc6fe) top left / 1px 11px no-repeat,
+      linear-gradient(#7cc6fe, #7cc6fe) top right / 11px 1px no-repeat,
+      linear-gradient(#7cc6fe, #7cc6fe) top right / 1px 11px no-repeat,
+      linear-gradient(#7cc6fe, #7cc6fe) bottom left / 11px 1px no-repeat,
+      linear-gradient(#7cc6fe, #7cc6fe) bottom left / 1px 11px no-repeat,
+      linear-gradient(#7cc6fe, #7cc6fe) bottom right / 11px 1px no-repeat,
+      linear-gradient(#7cc6fe, #7cc6fe) bottom right / 1px 11px no-repeat,
+      linear-gradient(180deg, rgba(20, 34, 52, 0.94) 0%, rgba(14, 22, 36, 0.98) 100%);
   }
 
-  .btn-gold {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#FFD580] to-amber-400 px-4 py-2 text-sm font-semibold text-[#020810] transition hover:brightness-110 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed;
+  .rpg-panel-violet {
+    border-color: rgba(155, 107, 206, 0.48);
+    background:
+      linear-gradient(#c4a0ec, #c4a0ec) top left / 11px 1px no-repeat,
+      linear-gradient(#c4a0ec, #c4a0ec) top left / 1px 11px no-repeat,
+      linear-gradient(#c4a0ec, #c4a0ec) top right / 11px 1px no-repeat,
+      linear-gradient(#c4a0ec, #c4a0ec) top right / 1px 11px no-repeat,
+      linear-gradient(#c4a0ec, #c4a0ec) bottom left / 11px 1px no-repeat,
+      linear-gradient(#c4a0ec, #c4a0ec) bottom left / 1px 11px no-repeat,
+      linear-gradient(#c4a0ec, #c4a0ec) bottom right / 11px 1px no-repeat,
+      linear-gradient(#c4a0ec, #c4a0ec) bottom right / 1px 11px no-repeat,
+      linear-gradient(180deg, rgba(31, 22, 46, 0.94) 0%, rgba(18, 17, 30, 0.98) 100%);
   }
 
-  .btn-danger {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-[#FF5E7E]/40 bg-[#FF5E7E]/15 px-3.5 py-2 text-sm font-semibold text-[#FF5E7E] transition hover:bg-[#FF5E7E]/25 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed;
+  .rpg-panel-crimson {
+    border-color: rgba(200, 62, 77, 0.45);
+    background:
+      linear-gradient(#c83e4d, #c83e4d) top left / 11px 1px no-repeat,
+      linear-gradient(#c83e4d, #c83e4d) top left / 1px 11px no-repeat,
+      linear-gradient(#c83e4d, #c83e4d) top right / 11px 1px no-repeat,
+      linear-gradient(#c83e4d, #c83e4d) top right / 1px 11px no-repeat,
+      linear-gradient(#c83e4d, #c83e4d) bottom left / 11px 1px no-repeat,
+      linear-gradient(#c83e4d, #c83e4d) bottom left / 1px 11px no-repeat,
+      linear-gradient(#c83e4d, #c83e4d) bottom right / 11px 1px no-repeat,
+      linear-gradient(#c83e4d, #c83e4d) bottom right / 1px 11px no-repeat,
+      linear-gradient(180deg, rgba(38, 19, 25, 0.94) 0%, rgba(20, 15, 22, 0.98) 100%);
   }
 
-  .input-aurora {
-    @apply w-full rounded-xl border border-[#64DFDF]/20 bg-[#020810]/70 px-3.5 py-2.5 text-sm text-[#F1F5F9] placeholder-[#94A3B8]/70 outline-none transition focus:border-[#64DFDF] focus:ring-2 focus:ring-[#64DFDF]/20;
+  /* Dark aged Nordic vellum scroll for decrees & wanted posters */
+  .rpg-panel-parchment {
+    position: relative;
+    border-radius: 3px;
+    border: 1px solid rgba(191, 163, 111, 0.44);
+    background:
+      radial-gradient(ellipse 90% 70% at 50% 0%, rgba(243, 213, 141, 0.09), transparent 65%),
+      linear-gradient(180deg, rgba(42, 33, 23, 0.96) 0%, rgba(29, 23, 17, 0.98) 55%, rgba(22, 17, 13, 0.99) 100%);
+    box-shadow:
+      0 0 0 1px rgba(10, 8, 5, 0.9),
+      0 14px 32px -12px rgba(0, 0, 0, 0.85),
+      inset 0 1px 0 rgba(243, 213, 141, 0.2),
+      inset 0 0 28px rgba(10, 6, 2, 0.55);
+  }
+
+  /* Forged antique gold primary button */
+  .rpg-btn-gold {
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-display font-bold tracking-wider uppercase transition duration-150 disabled:opacity-45 disabled:cursor-not-allowed;
+    border-radius: 2px;
+    color: #191205;
+    border: 1px solid #f3d58d;
+    background: linear-gradient(180deg, #f3d58d 0%, #d4af37 42%, #a88422 100%);
+    box-shadow:
+      0 2px 0 #5b4410,
+      0 6px 16px -6px rgba(0, 0, 0, 0.78),
+      inset 0 1px 0 rgba(255, 248, 224, 0.75),
+      inset 0 -1px 0 rgba(90, 66, 12, 0.55);
+    text-shadow: 0 1px 0 rgba(255, 244, 210, 0.45);
+  }
+
+  .rpg-btn-gold:hover:not(:disabled) {
+    background: linear-gradient(180deg, #fae2a5 0%, #dfbc48 42%, #b6902a 100%);
+    box-shadow:
+      0 2px 0 #5b4410,
+      0 8px 20px -6px rgba(212, 175, 55, 0.32),
+      inset 0 1px 0 rgba(255, 251, 236, 0.88);
+  }
+
+  .rpg-btn-gold:active:not(:disabled) {
+    transform: translateY(1px);
+    box-shadow:
+      0 1px 0 #5b4410,
+      inset 0 2px 4px rgba(77, 58, 16, 0.35);
+  }
+
+  /* Hammered dark iron secondary button with gold hairline */
+  .rpg-btn-iron {
+    @apply inline-flex items-center justify-center gap-2 px-3.5 py-2 text-xs font-display font-semibold tracking-wider uppercase transition duration-150 disabled:opacity-40 disabled:cursor-not-allowed;
+    border-radius: 2px;
+    color: #eae6dc;
+    border: 1px solid rgba(212, 175, 55, 0.32);
+    background: linear-gradient(180deg, #222c40 0%, #151c2b 100%);
+    box-shadow:
+      0 2px 0 #090c12,
+      inset 0 1px 0 rgba(243, 213, 141, 0.14),
+      inset 0 -1px 0 rgba(0, 0, 0, 0.45);
+  }
+
+  .rpg-btn-iron:hover:not(:disabled) {
+    border-color: rgba(243, 213, 141, 0.65);
+    color: #f3d58d;
+    background: linear-gradient(180deg, #29354d 0%, #1a2335 100%);
+  }
+
+  .rpg-btn-iron:active:not(:disabled) {
+    transform: translateY(1px);
+    box-shadow:
+      0 1px 0 #090c12,
+      inset 0 2px 4px rgba(0, 0, 0, 0.45);
+  }
+
+  /* Glacial rune steel action button */
+  .rpg-btn-frost {
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-display font-bold tracking-wider uppercase transition duration-150 disabled:opacity-40 disabled:cursor-not-allowed;
+    border-radius: 2px;
+    color: #cbe8ff;
+    border: 1px solid rgba(124, 198, 254, 0.5);
+    background: linear-gradient(180deg, #203953 0%, #132539 100%);
+    box-shadow:
+      0 2px 0 #08111c,
+      inset 0 1px 0 rgba(203, 232, 255, 0.25),
+      inset 0 -1px 0 rgba(12, 22, 34, 0.6);
+  }
+
+  .rpg-btn-frost:hover:not(:disabled) {
+    border-color: rgba(203, 232, 255, 0.78);
+    color: #ffffff;
+    background: linear-gradient(180deg, #294a6a 0%, #183049 100%);
+    box-shadow:
+      0 2px 0 #08111c,
+      0 6px 16px -6px rgba(124, 198, 254, 0.25),
+      inset 0 1px 0 rgba(203, 232, 255, 0.35);
+  }
+
+  .rpg-btn-frost:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+
+  /* Wax crimson forged action button */
+  .rpg-btn-crimson {
+    @apply inline-flex items-center justify-center gap-2 px-3.5 py-2 text-xs font-display font-bold tracking-wider uppercase transition duration-150 disabled:opacity-40 disabled:cursor-not-allowed;
+    border-radius: 2px;
+    color: #fbe5e7;
+    border: 1px solid rgba(200, 62, 77, 0.68);
+    background: linear-gradient(180deg, #9f2d3a 0%, #6f1d27 100%);
+    box-shadow:
+      0 2px 0 #3a0d13,
+      inset 0 1px 0 rgba(255, 196, 202, 0.25);
+  }
+
+  .rpg-btn-crimson:hover:not(:disabled) {
+    background: linear-gradient(180deg, #b83645 0%, #83222e 100%);
+    border-color: #e36875;
+  }
+
+  .rpg-btn-crimson:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+
+  /* Carved stone input / select / textarea */
+  .rpg-input {
+    @apply w-full px-3.5 py-2.5 text-sm text-[#EAE6DC] placeholder-[#6B7689] outline-none transition duration-150;
+    border-radius: 2px;
+    background-color: #090d15;
+    border: 1px solid rgba(158, 168, 184, 0.22);
+    box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.52);
+  }
+
+  .rpg-input:hover {
+    border-color: rgba(212, 175, 55, 0.36);
+  }
+
+  .rpg-input:focus {
+    border-color: #d4af37;
+    box-shadow:
+      inset 0 2px 5px rgba(0, 0, 0, 0.52),
+      0 0 0 1px rgba(212, 175, 55, 0.32);
+  }
+
+  /* Sub-navigation stone tablet tabs */
+  .rpg-subtab {
+    @apply inline-flex items-center gap-2 px-4 py-2 text-xs font-display font-semibold tracking-wider uppercase transition duration-150;
+    border-radius: 2px;
+    border: 1px solid rgba(158, 168, 184, 0.16);
+    background: rgba(15, 20, 32, 0.72);
+    color: #9ea8b8;
+  }
+
+  .rpg-subtab:hover {
+    border-color: rgba(212, 175, 55, 0.36);
+    color: #eae6dc;
+    background: rgba(24, 33, 51, 0.85);
+  }
+
+  .rpg-subtab-active {
+    @apply inline-flex items-center gap-2 px-4 py-2 text-xs font-display font-bold tracking-wider uppercase transition duration-150;
+    border-radius: 2px;
+    color: #f3d58d;
+    border: 1px solid rgba(212, 175, 55, 0.62);
+    background: linear-gradient(180deg, rgba(44, 36, 18, 0.72) 0%, rgba(24, 24, 32, 0.94) 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(243, 213, 141, 0.28),
+      inset 0 -2px 0 #d4af37;
+  }
+
+  .rpg-subtab-active-violet {
+    @apply inline-flex items-center gap-2 px-4 py-2 text-xs font-display font-bold tracking-wider uppercase transition duration-150;
+    border-radius: 2px;
+    color: #d9c2f5;
+    border: 1px solid rgba(155, 107, 206, 0.65);
+    background: linear-gradient(180deg, rgba(42, 27, 60, 0.78) 0%, rgba(20, 19, 32, 0.95) 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(196, 160, 236, 0.25),
+      inset 0 -2px 0 #9b6bce;
+  }
+
+  /* Recessed carved progress groove with subtle vertical tick marks */
+  .rpg-bar-track {
+    @apply relative w-full overflow-hidden;
+    height: 9px;
+    border-radius: 1px;
+    background-color: #070a11;
+    border: 1px solid rgba(122, 94, 26, 0.45);
+    box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.85);
+  }
+
+  .rpg-bar-track::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: repeating-linear-gradient(
+      90deg,
+      transparent 0px,
+      transparent calc(20% - 1px),
+      rgba(11, 15, 23, 0.65) calc(20% - 1px),
+      rgba(11, 15, 23, 0.65) 20%
+    );
+  }
+
+  .rpg-bar-gold {
+    background: linear-gradient(180deg, #f3d58d 0%, #d4af37 45%, #8f6e1c 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 250, 224, 0.65);
+  }
+
+  .rpg-bar-frost {
+    background: linear-gradient(180deg, #cbe8ff 0%, #7cc6fe 45%, #3777ad 100%);
+    box-shadow: inset 0 1px 0 rgba(235, 246, 255, 0.6);
+  }
+
+  .rpg-bar-emerald {
+    background: linear-gradient(180deg, #62c79d 0%, #3fa37a 50%, #215741 100%);
+  }
+
+  .rpg-bar-crimson {
+    background: linear-gradient(180deg, #e36875 0%, #c83e4d 50%, #7a1f2a 100%);
+  }
+
+  /* Engraved rarity metallic shimmer */
+  .rarity-shimmer {
+    position: relative;
+    overflow: hidden;
+  }
+
+  .rarity-shimmer::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    width: 45%;
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      rgba(255, 248, 220, 0.3) 50%,
+      transparent 100%
+    );
+    animation: metallicShimmer 4.5s ease-in-out infinite;
+    pointer-events: none;
+  }
+
+  .rune-pulse {
+    animation: runePulse 2.4s ease-in-out infinite;
   }
 
   .num {
     @apply font-mono tabular-nums;
   }
+
+  /* Engraved table headers */
+  .rpg-th {
+    @apply font-display text-[11px] font-bold uppercase tracking-[0.12em] text-[#D4AF37]/85;
+  }
+
+  /* Carved diamond bullet */
+  .rpg-diamond {
+    display: inline-block;
+    width: 5px;
+    height: 5px;
+    transform: rotate(45deg);
+  }
 }
 
+/* Hammered stone & antique bronze scrollbars */
 ::-webkit-scrollbar {
   width: 7px;
   height: 7px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #020810;
+  background: #0a0e16;
+  border-left: 1px solid rgba(212, 175, 55, 0.08);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(100, 223, 223, 0.24);
-  border-radius: 9999px;
+  background: linear-gradient(180deg, rgba(122, 94, 26, 0.8), rgba(77, 58, 16, 0.85));
+  border: 1px solid rgba(212, 175, 55, 0.25);
+  border-radius: 1px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(100, 223, 223, 0.45);
+  background: rgba(212, 175, 55, 0.65);
 }

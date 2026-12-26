@@ -8,6 +8,7 @@ interface PriceSparklineProps {
   width?: number;
   showLabels?: boolean;
   positive?: boolean;
+  tone?: 'trend' | 'gold' | 'frost';
 }
 
 export function PriceSparkline({
@@ -16,16 +17,17 @@ export function PriceSparkline({
   width = 280,
   showLabels = false,
   positive,
+  tone = 'trend',
 }: PriceSparklineProps) {
   const gradId = useId();
 
   if (points.length === 0) {
     return (
       <div
-        className="flex items-center justify-center rounded-xl border border-[#64DFDF]/10 bg-[#020810]/50 text-xs text-[#94A3B8]"
+        className="rpg-panel-recessed flex items-center justify-center text-xs text-[#6B7689]"
         style={{ height }}
       >
-        Fără istoric de preț disponibil
+        Fără istoric de preț înregistrat
       </div>
     );
   }
@@ -38,10 +40,18 @@ export function PriceSparkline({
   const range = Math.max(1, maxVal - minVal);
 
   const isUp = positive ?? last >= first;
-  const stroke = isUp ? '#64FFDA' : '#FF5E7E';
+  const stroke =
+    tone === 'gold'
+      ? '#D4AF37'
+      : tone === 'frost'
+        ? '#7CC6FE'
+        : isUp
+          ? '#D4AF37'
+          : '#C83E4D';
+  const dotFill = tone === 'frost' ? '#CBE8FF' : isUp ? '#F3D58D' : '#E36875';
 
   const padX = 6;
-  const padY = 8;
+  const padY = 9;
   const innerW = width - padX * 2;
   const innerH = height - padY * 2;
 
@@ -62,46 +72,61 @@ export function PriceSparkline({
 
   return (
     <div className="w-full">
-      <svg
-        viewBox={`0 0 ${width} ${height}`}
-        className="w-full overflow-visible"
-        style={{ height }}
-        role="img"
-        aria-label="Grafic evoluție preț"
-      >
-        <defs>
-          <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={stroke} stopOpacity="0.32" />
-            <stop offset="100%" stopColor={stroke} stopOpacity="0.01" />
-          </linearGradient>
-        </defs>
+      <div className="rpg-panel-recessed px-1.5 py-1">
+        <svg
+          viewBox={`0 0 ${width} ${height}`}
+          className="w-full overflow-visible"
+          style={{ height }}
+          role="img"
+          aria-label="Grafic evoluție preț"
+        >
+          <defs>
+            <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={stroke} stopOpacity="0.24" />
+              <stop offset="100%" stopColor={stroke} stopOpacity="0.01" />
+            </linearGradient>
+          </defs>
 
-        <line
-          x1={padX}
-          y1={padY + innerH / 2}
-          x2={width - padX}
-          y2={padY + innerH / 2}
-          stroke="rgba(148, 163, 184, 0.14)"
-          strokeDasharray="3 4"
-        />
+          {/* Subtle parchment-ledger horizontal gridlines */}
+          {[0, 0.5, 1].map((frac) => {
+            const y = padY + innerH * frac;
+            return (
+              <line
+                key={frac}
+                x1={padX}
+                y1={y}
+                x2={width - padX}
+                y2={y}
+                stroke="rgba(212, 175, 55, 0.12)"
+                strokeDasharray={frac === 1 ? undefined : '2 4'}
+              />
+            );
+          })}
 
-        <path d={areaPath} fill={`url(#${gradId})`} />
-        <path
-          d={linePath}
-          fill="none"
-          stroke={stroke}
-          strokeWidth="2.2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <circle cx={lastPt.x} cy={lastPt.y} r="3.4" fill={stroke} />
-        <circle cx={lastPt.x} cy={lastPt.y} r="7" fill={stroke} opacity="0.22" />
-      </svg>
+          <path d={areaPath} fill={`url(#${gradId})`} />
+          <path
+            d={linePath}
+            fill="none"
+            stroke={stroke}
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          {/* Engraved diamond marker */}
+          <path
+            d={`M${lastPt.x} ${lastPt.y - 4.4} L${lastPt.x + 4.4} ${lastPt.y} L${lastPt.x} ${lastPt.y + 4.4} L${lastPt.x - 4.4} ${lastPt.y} Z`}
+            fill="#0B0F17"
+            stroke={stroke}
+            strokeWidth="1.5"
+          />
+          <circle cx={lastPt.x} cy={lastPt.y} r="1.4" fill={dotFill} />
+        </svg>
+      </div>
 
       {showLabels && (
-        <div className="mt-1 flex items-center justify-between text-[11px] text-[#94A3B8] num">
+        <div className="mt-1.5 flex items-center justify-between text-[11px] text-[#9EA8B8] num">
           <span>Min: {formatGlaci(minVal)} G</span>
-          <span>Ultim: {formatGlaci(last)} G</span>
+          <span className="text-[#F3D58D]">Ultim: {formatGlaci(last)} G</span>
           <span>Max: {formatGlaci(maxVal)} G</span>
         </div>
       )}

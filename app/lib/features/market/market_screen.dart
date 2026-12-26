@@ -210,9 +210,10 @@ class _MarketScreenState extends ConsumerState<MarketScreen> {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: IceColors.bgSurface,
+      backgroundColor: IceColors.surface,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(14)),
+        side: BorderSide(color: IceColors.borderGold, width: 1.2),
       ),
       builder: (ctx) {
         return StatefulBuilder(
@@ -262,7 +263,7 @@ class _MarketScreenState extends ConsumerState<MarketScreen> {
             return Padding(
               padding: EdgeInsets.fromLTRB(
                 18,
-                16,
+                12,
                 18,
                 MediaQuery.of(ctx).viewInsets.bottom + 24,
               ),
@@ -270,22 +271,41 @@ class _MarketScreenState extends ConsumerState<MarketScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  Center(
+                    child: Container(
+                      width: 44,
+                      height: 3.5,
+                      decoration: BoxDecoration(
+                        color: IceColors.gold.withValues(alpha: 0.45),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
                   Row(
                     children: [
                       Expanded(
-                        child: Text(name, style: headingStyle(fontSize: 18)),
+                        child: Text(
+                          name.toUpperCase(),
+                          style: headingStyle(
+                            fontSize: 16,
+                            color: IceColors.goldLight,
+                          ),
+                        ),
                       ),
                       RarityBadge(
                         rarity: item['rarity']?.toString() ?? 'common',
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  const RpgDivider(verticalPadding: 10),
                   IceCard(
                     padding: const EdgeInsets.all(12),
+                    surfaceColor: IceColors.stoneAbyss,
+                    borderColor: IceColors.borderFrost,
                     child: MiniPriceChart(
                       prices: prices,
-                      height: 110,
+                      height: 118,
                       interactive: true,
                     ),
                   ),
@@ -299,14 +319,14 @@ class _MarketScreenState extends ConsumerState<MarketScreen> {
                       ),
                       Text(
                         'Vânzare: ${formatGlaci(sellPrice)} G',
-                        style: monoStyle(color: IceColors.gold),
+                        style: monoStyle(color: IceColors.goldLight),
                       ),
                     ],
                   ),
                   const SizedBox(height: 4),
                   Text(
                     'În Seiful tău: ${formatGlaci(stockHeld)} buc.',
-                    style: const TextStyle(
+                    style: bodyStyle(
                       color: IceColors.textMuted,
                       fontSize: 12,
                     ),
@@ -317,14 +337,18 @@ class _MarketScreenState extends ConsumerState<MarketScreen> {
                     keyboardType: TextInputType.number,
                     style: monoStyle(fontSize: 15),
                     placeholder: 'Cantitate (1..10000)',
+                    placeholderStyle: bodyStyle(
+                      color: IceColors.textMuted,
+                      fontSize: 13,
+                    ),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 12,
                       vertical: 11,
                     ),
                     decoration: BoxDecoration(
-                      color: IceColors.bgElevated,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: IceColors.borderFrost),
+                      color: IceColors.stoneAbyss,
+                      borderRadius: BorderRadius.circular(5),
+                      border: Border.all(color: IceColors.borderIron),
                     ),
                     onChanged: (_) => setModalState(() {}),
                   ),
@@ -332,38 +356,23 @@ class _MarketScreenState extends ConsumerState<MarketScreen> {
                   Row(
                     children: [
                       Expanded(
-                        child: CupertinoButton(
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          color: IceColors.mint,
-                          borderRadius: BorderRadius.circular(12),
-                          onPressed: busy ? null : () => executeTrade(true),
-                          child: Text(
-                            'Cumpără (${formatCompactGlaci(buyPrice * qty)} G)',
-                            style: const TextStyle(
-                              color: IceColors.bgDeep,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 13,
-                            ),
-                          ),
+                        child: RpgGoldButton.emerald(
+                          label: 'Cumpără (${formatCompactGlaci(buyPrice * qty)} G)',
+                          compact: true,
+                          height: 42,
+                          loading: busy,
+                          onPressed: () => executeTrade(true),
                         ),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
-                        child: CupertinoButton(
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          color: IceColors.gold,
-                          borderRadius: BorderRadius.circular(12),
+                        child: RpgGoldButton(
+                          label: 'Vinde (${formatCompactGlaci(sellPrice * qty)} G)',
+                          compact: true,
+                          height: 42,
                           onPressed: (busy || stockHeld <= 0)
                               ? null
                               : () => executeTrade(false),
-                          child: Text(
-                            'Vinde (${formatCompactGlaci(sellPrice * qty)} G)',
-                            style: const TextStyle(
-                              color: IceColors.bgDeep,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 13,
-                            ),
-                          ),
                         ),
                       ),
                     ],
@@ -398,8 +407,8 @@ class _MarketScreenState extends ConsumerState<MarketScreen> {
                 keyboardType: TextInputType.number,
                 style: monoStyle(color: IceColors.textPrimary),
                 decoration: BoxDecoration(
-                  color: IceColors.bgElevated,
-                  borderRadius: BorderRadius.circular(8),
+                  color: IceColors.stoneAbyss,
+                  borderRadius: BorderRadius.circular(5),
                 ),
               ),
             ],
@@ -505,6 +514,7 @@ class _MarketScreenState extends ConsumerState<MarketScreen> {
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(authProvider).valueOrNull;
+    final bottomPad = MediaQuery.of(context).padding.bottom + 88;
 
     return IceBackground(
       child: SafeArea(
@@ -512,7 +522,7 @@ class _MarketScreenState extends ConsumerState<MarketScreen> {
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -521,55 +531,45 @@ class _MarketScreenState extends ConsumerState<MarketScreen> {
                       Expanded(
                         child: Text(
                           'PIAȚĂ & ECONOMIE',
-                          style: headingStyle(fontSize: 19),
+                          style: headingStyle(
+                            fontSize: 18.5,
+                            fontWeight: FontWeight.w800,
+                            color: IceColors.goldLight,
+                            letterSpacing: 1.1,
+                          ),
                         ),
                       ),
                       if (user != null)
                         Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 10,
-                            vertical: 5,
+                            vertical: 4.5,
                           ),
                           decoration: BoxDecoration(
-                            color: IceColors.gold.withValues(alpha: 0.14),
-                            borderRadius: BorderRadius.circular(999),
+                            color: IceColors.stoneAbyss,
+                            borderRadius: BorderRadius.circular(4),
                             border: Border.all(
-                              color: IceColors.gold.withValues(alpha: 0.4),
+                              color: IceColors.gold.withValues(alpha: 0.62),
+                              width: 1,
                             ),
                           ),
                           child: Text(
                             '${formatCompactGlaci(user.glaci)} G',
-                            style: monoStyle(fontSize: 12, color: IceColors.gold),
+                            style: monoStyle(
+                              fontSize: 12,
+                              color: IceColors.goldLight,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
                     ],
                   ),
-                  const SizedBox(height: 12),
-                  CupertinoSlidingSegmentedControl<int>(
-                    groupValue: _segment,
-                    backgroundColor: IceColors.bgSurface,
-                    thumbColor: IceColors.iceCyan.withValues(alpha: 0.24),
-                    children: const {
-                      0: Padding(
-                        padding: EdgeInsets.symmetric(vertical: 7),
-                        child: Text('Piață', style: TextStyle(fontSize: 12)),
-                      ),
-                      1: Padding(
-                        padding: EdgeInsets.symmetric(vertical: 7),
-                        child:
-                            Text('Licitații', style: TextStyle(fontSize: 12)),
-                      ),
-                      2: Padding(
-                        padding: EdgeInsets.symmetric(vertical: 7),
-                        child: Text('Bancă', style: TextStyle(fontSize: 12)),
-                      ),
-                      3: Padding(
-                        padding: EdgeInsets.symmetric(vertical: 7),
-                        child: Text('Seif', style: TextStyle(fontSize: 12)),
-                      ),
-                    },
-                    onValueChanged: (val) {
-                      if (val == null || val == _segment) return;
+                  const RpgDivider(verticalPadding: 8),
+                  RpgSegmentedBar(
+                    labels: const ['Piață', 'Licitații', 'Bancă', 'Seif'],
+                    selectedIndex: _segment,
+                    onChanged: (val) {
+                      if (val == _segment) return;
                       setState(() => _segment = val);
                       _loadCurrentTab();
                     },
@@ -585,7 +585,7 @@ class _MarketScreenState extends ConsumerState<MarketScreen> {
                 slivers: [
                   CupertinoSliverRefreshControl(onRefresh: _loadCurrentTab),
                   SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 100),
+                    padding: EdgeInsets.fromLTRB(16, 4, 16, bottomPad),
                     sliver: _buildSegmentSliver(),
                   ),
                 ],
@@ -601,7 +601,9 @@ class _MarketScreenState extends ConsumerState<MarketScreen> {
     if (_loading) {
       return const SliverFillRemaining(
         hasScrollBody: false,
-        child: Center(child: CupertinoActivityIndicator()),
+        child: Center(
+          child: CupertinoActivityIndicator(color: IceColors.gold),
+        ),
       );
     }
     switch (_segment) {
@@ -630,44 +632,21 @@ class _MarketScreenState extends ConsumerState<MarketScreen> {
     return SliverList(
       delegate: SliverChildListDelegate([
         SizedBox(
-          height: 36,
+          height: 34,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             itemCount: categories.length,
             separatorBuilder: (_, __) => const SizedBox(width: 8),
             itemBuilder: (_, idx) {
               final (key, label) = categories[idx];
-              final selected = _selectedCategory == key;
-              return GestureDetector(
+              return RpgChip(
+                label: label.toUpperCase(),
+                selected: _selectedCategory == key,
+                activeColor: IceColors.goldLight,
                 onTap: () {
                   setState(() => _selectedCategory = key);
                   _loadCurrentTab();
                 },
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: selected
-                        ? IceColors.iceCyan.withValues(alpha: 0.2)
-                        : IceColors.bgSurface,
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(
-                      color: selected
-                          ? IceColors.iceCyan
-                          : IceColors.borderFrost,
-                    ),
-                  ),
-                  child: Text(
-                    label,
-                    style: TextStyle(
-                      color: selected
-                          ? IceColors.iceCyan
-                          : IceColors.textSecondary,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
               );
             },
           ),
@@ -691,6 +670,7 @@ class _MarketScreenState extends ConsumerState<MarketScreen> {
 
             return IceCard(
               margin: const EdgeInsets.only(bottom: 10),
+              borderColor: IceColors.borderGoldSubtle,
               onTap: () => _openTradeSheet(item),
               child: Row(
                 children: [
@@ -703,17 +683,23 @@ class _MarketScreenState extends ConsumerState<MarketScreen> {
                           item['name']?.toString() ?? itemId,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: headingStyle(fontSize: 14),
+                          style: headingStyle(
+                            fontSize: 13,
+                            color: IceColors.textPrimary,
+                            letterSpacing: 0.4,
+                          ),
                         ),
-                        const SizedBox(height: 4),
-                        Row(
+                        const SizedBox(height: 5),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             RarityBadge(
                               rarity: item['rarity']?.toString() ?? 'common',
                               compact: true,
                             ),
-                            if (stockHeld > 0) ...[
-                              const SizedBox(width: 6),
+                            if (stockHeld > 0)
                               Text(
                                 'Seif: $stockHeld',
                                 style: monoStyle(
@@ -721,7 +707,6 @@ class _MarketScreenState extends ConsumerState<MarketScreen> {
                                   color: IceColors.frost,
                                 ),
                               ),
-                            ],
                           ],
                         ),
                       ],
@@ -731,7 +716,7 @@ class _MarketScreenState extends ConsumerState<MarketScreen> {
                     flex: 3,
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 6),
-                      child: MiniPriceChart(prices: prices, height: 36),
+                      child: MiniPriceChart(prices: prices, height: 38),
                     ),
                   ),
                   Expanded(
@@ -741,7 +726,10 @@ class _MarketScreenState extends ConsumerState<MarketScreen> {
                       children: [
                         Text(
                           '${formatGlaci(buyPrice)} G',
-                          style: monoStyle(fontSize: 13),
+                          style: monoStyle(
+                            fontSize: 13,
+                            color: IceColors.goldLight,
+                          ),
                         ),
                         Text(
                           'V: ${formatGlaci(sellPrice)}',
@@ -795,7 +783,7 @@ class _MarketScreenState extends ConsumerState<MarketScreen> {
 
           return IceCard(
             margin: const EdgeInsets.only(bottom: 10),
-            borderColor: IceColors.mythic.withValues(alpha: 0.3),
+            borderColor: IceColors.mythic.withValues(alpha: 0.44),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -804,7 +792,10 @@ class _MarketScreenState extends ConsumerState<MarketScreen> {
                     Expanded(
                       child: Text(
                         '${qty}x ${a['itemName']}',
-                        style: headingStyle(fontSize: 15),
+                        style: headingStyle(
+                          fontSize: 14,
+                          color: IceColors.goldLight,
+                        ),
                       ),
                     ),
                     RarityBadge(rarity: a['rarity']?.toString() ?? 'rare'),
@@ -813,12 +804,12 @@ class _MarketScreenState extends ConsumerState<MarketScreen> {
                 const SizedBox(height: 6),
                 Text(
                   'Vânzător: ${a['sellerUsername']} • Oferte: $bids • Lider: ${a['highestBidderUsername'] ?? 'Nimeni'}',
-                  style: const TextStyle(
+                  style: bodyStyle(
                     color: IceColors.textMuted,
-                    fontSize: 12,
+                    fontSize: 11.5,
                   ),
                 ),
-                const SizedBox(height: 10),
+                const RpgDivider(verticalPadding: 9),
                 Row(
                   children: [
                     Expanded(
@@ -826,8 +817,11 @@ class _MarketScreenState extends ConsumerState<MarketScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Ofertă Curentă: ${formatGlaci(currentBid)} G',
-                            style: monoStyle(color: IceColors.gold),
+                            'Ofertă: ${formatGlaci(currentBid)} G',
+                            style: monoStyle(
+                              color: IceColors.goldLight,
+                              fontSize: 13.5,
+                            ),
                           ),
                           Text(
                             'Rămas: ${formatDurationShort(remSec)}',
@@ -841,22 +835,11 @@ class _MarketScreenState extends ConsumerState<MarketScreen> {
                         ],
                       ),
                     ),
-                    CupertinoButton(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 8,
-                      ),
-                      color: IceColors.iceCyan,
-                      borderRadius: BorderRadius.circular(10),
+                    RpgGoldButton(
+                      label: 'Licitează ${formatCompactGlaci(minNext)}',
+                      compact: true,
+                      height: 36,
                       onPressed: () => _placeBid(a),
-                      child: Text(
-                        'Licitează ${formatCompactGlaci(minNext)}',
-                        style: const TextStyle(
-                          color: IceColors.bgDeep,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 12,
-                        ),
-                      ),
                     ),
                   ],
                 ),
@@ -894,56 +877,66 @@ class _MarketScreenState extends ConsumerState<MarketScreen> {
     return SliverList(
       delegate: SliverChildListDelegate([
         IceCard(
-          borderColor: IceColors.gold.withValues(alpha: 0.35),
+          borderColor: IceColors.gold.withValues(alpha: 0.56),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(tierName, style: headingStyle(fontSize: 18)),
+                  Expanded(
+                    child: Text(
+                      tierName.toUpperCase(),
+                      style: headingStyle(
+                        fontSize: 16,
+                        color: IceColors.goldLight,
+                      ),
+                    ),
+                  ),
                   Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
+                      horizontal: 8,
                       vertical: 3,
                     ),
                     decoration: BoxDecoration(
-                      color: IceColors.gold.withValues(alpha: 0.16),
-                      borderRadius: BorderRadius.circular(999),
+                      color: IceColors.stoneAbyss,
+                      borderRadius: BorderRadius.circular(3),
+                      border: Border.all(
+                        color: IceColors.gold.withValues(alpha: 0.55),
+                      ),
                     ),
                     child: Text(
                       'TIER $tier/5 • ${interestPct.toStringAsFixed(1)}%/24h',
-                      style: monoStyle(fontSize: 11, color: IceColors.gold),
+                      style: monoStyle(
+                        fontSize: 10.5,
+                        color: IceColors.goldLight,
+                      ),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 14),
+              const RpgDivider(verticalPadding: 10),
               Text(
                 '${formatGlaci(balance)} Glaci',
                 style: monoStyle(
-                  fontSize: 26,
+                  fontSize: 25,
                   fontWeight: FontWeight.w800,
-                  color: IceColors.iceCyan,
+                  color: IceColors.goldLight,
                 ),
               ),
               Text(
-                'Capacitate: ${formatGlaci(capacity)} Glaci',
-                style: const TextStyle(
+                'Capacitate Trezorerie: ${formatGlaci(capacity)} Glaci',
+                style: bodyStyle(
                   color: IceColors.textMuted,
                   fontSize: 12,
                 ),
               ),
               const SizedBox(height: 10),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(999),
-                child: LinearProgressIndicator(
-                  value: fillPct,
-                  minHeight: 7,
-                  backgroundColor: IceColors.bgDeep,
-                  valueColor:
-                      const AlwaysStoppedAnimation<Color>(IceColors.gold),
-                ),
+              RpgProgressBar(
+                value: fillPct,
+                color: IceColors.gold,
+                endColor: IceColors.goldLight,
+                height: 9,
               ),
             ],
           ),
@@ -953,65 +946,49 @@ class _MarketScreenState extends ConsumerState<MarketScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
-                'Sumă Depunere / Retragere',
-                style: TextStyle(
+              Text(
+                'SUMĂ DEPUNERE / RETRAGERE',
+                style: headingStyle(
                   color: IceColors.textSecondary,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
+                  fontSize: 10.5,
+                  letterSpacing: 0.9,
                 ),
               ),
               const SizedBox(height: 8),
               CupertinoTextField(
                 controller: _bankAmountCtrl,
                 keyboardType: TextInputType.number,
-                style: monoStyle(fontSize: 15),
+                style: monoStyle(fontSize: 15, color: IceColors.goldLight),
                 padding: const EdgeInsets.symmetric(
                   horizontal: 12,
                   vertical: 11,
                 ),
                 decoration: BoxDecoration(
-                  color: IceColors.bgElevated,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: IceColors.borderFrost),
+                  color: IceColors.stoneAbyss,
+                  borderRadius: BorderRadius.circular(5),
+                  border: Border.all(color: IceColors.borderIron),
                 ),
               ),
               const SizedBox(height: 12),
               Row(
                 children: [
                   Expanded(
-                    child: CupertinoButton(
-                      padding: const EdgeInsets.symmetric(vertical: 11),
-                      color: IceColors.mint,
-                      borderRadius: BorderRadius.circular(10),
+                    child: RpgGoldButton.emerald(
+                      label: 'Depune',
+                      compact: true,
+                      height: 40,
                       onPressed: () =>
                           _bankAction('/api/bank/deposit', needsAmount: true),
-                      child: const Text(
-                        'Depune',
-                        style: TextStyle(
-                          color: IceColors.bgDeep,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13,
-                        ),
-                      ),
                     ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: CupertinoButton(
-                      padding: const EdgeInsets.symmetric(vertical: 11),
-                      color: IceColors.bgElevated,
-                      borderRadius: BorderRadius.circular(10),
+                    child: RpgGoldButton.iron(
+                      label: 'Retrage',
+                      compact: true,
+                      height: 40,
                       onPressed: () =>
                           _bankAction('/api/bank/withdraw', needsAmount: true),
-                      child: const Text(
-                        'Retrage',
-                        style: TextStyle(
-                          color: IceColors.iceCyan,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13,
-                        ),
-                      ),
                     ),
                   ),
                 ],
@@ -1023,37 +1000,21 @@ class _MarketScreenState extends ConsumerState<MarketScreen> {
         Row(
           children: [
             Expanded(
-              child: CupertinoButton(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                color: IceColors.iceCyan,
-                borderRadius: BorderRadius.circular(12),
+              child: RpgGoldButton.iron(
+                label: 'Dobândă (+${formatCompactGlaci(pendingInterest)} G)',
+                compact: true,
+                height: 42,
                 onPressed: () => _bankAction('/api/bank/claim-interest'),
-                child: Text(
-                  'Dobândă (+${formatCompactGlaci(pendingInterest)} G)',
-                  style: const TextStyle(
-                    color: IceColors.bgDeep,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 12,
-                  ),
-                ),
               ),
             ),
             if (upgradeCost != null) ...[
               const SizedBox(width: 10),
               Expanded(
-                child: CupertinoButton(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  color: IceColors.gold,
-                  borderRadius: BorderRadius.circular(12),
+                child: RpgGoldButton(
+                  label: 'Upgrade (${formatCompactGlaci(upgradeCost)} G)',
+                  compact: true,
+                  height: 42,
                   onPressed: () => _bankAction('/api/bank/upgrade'),
-                  child: Text(
-                    'Upgrade (${formatCompactGlaci(upgradeCost)} G)',
-                    style: const TextStyle(
-                      color: IceColors.bgDeep,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 12,
-                    ),
-                  ),
                 ),
               ),
             ],
@@ -1067,40 +1028,37 @@ class _MarketScreenState extends ConsumerState<MarketScreen> {
     return SliverList(
       delegate: SliverChildListDelegate([
         IceCard(
-          borderColor: IceColors.mint.withValues(alpha: 0.35),
+          borderColor: IceColors.mint.withValues(alpha: 0.45),
           child: Row(
             children: [
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Seiful /claim', style: headingStyle(fontSize: 16)),
+                    Text(
+                      'SEIFUL /CLAIM',
+                      style: headingStyle(
+                        fontSize: 15,
+                        color: IceColors.mint,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
                     Text(
                       '$_vaultReadyCount iteme pregătite pentru livrare în Minecraft',
-                      style: const TextStyle(
+                      style: bodyStyle(
                         color: IceColors.textMuted,
-                        fontSize: 12,
+                        fontSize: 11.5,
                       ),
                     ),
                   ],
                 ),
               ),
-              CupertinoButton(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 9,
-                ),
-                color: IceColors.mint,
-                borderRadius: BorderRadius.circular(10),
+              const SizedBox(width: 10),
+              RpgGoldButton.emerald(
+                label: 'Trimite',
+                compact: true,
+                height: 36,
                 onPressed: _vaultReadyCount > 0 ? _claimAllVault : null,
-                child: const Text(
-                  'Trimite /claim',
-                  style: TextStyle(
-                    color: IceColors.bgDeep,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 12,
-                  ),
-                ),
               ),
             ],
           ),
@@ -1123,6 +1081,8 @@ class _MarketScreenState extends ConsumerState<MarketScreen> {
                     : IceColors.textMuted;
             return IceCard(
               margin: const EdgeInsets.only(bottom: 8),
+              borderColor: statusColor.withValues(alpha: 0.32),
+              showRivets: false,
               child: Row(
                 children: [
                   Expanded(
@@ -1131,19 +1091,24 @@ class _MarketScreenState extends ConsumerState<MarketScreen> {
                       children: [
                         Text(
                           '${v['quantity']}x ${v['itemName']}',
-                          style: headingStyle(fontSize: 14),
+                          style: headingStyle(
+                            fontSize: 13,
+                            color: IceColors.textPrimary,
+                          ),
                         ),
-                        const SizedBox(height: 4),
-                        Row(
+                        const SizedBox(height: 5),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             RarityBadge(
                               rarity: v['rarity']?.toString() ?? 'common',
                               compact: true,
                             ),
-                            const SizedBox(width: 8),
                             Text(
                               'Sursă: ${v['source']}',
-                              style: const TextStyle(
+                              style: bodyStyle(
                                 color: IceColors.textMuted,
                                 fontSize: 11,
                               ),
@@ -1159,12 +1124,16 @@ class _MarketScreenState extends ConsumerState<MarketScreen> {
                       vertical: 4,
                     ),
                     decoration: BoxDecoration(
-                      color: statusColor.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(8),
+                      color: IceColors.stoneAbyss,
+                      borderRadius: BorderRadius.circular(3),
+                      border: Border.all(
+                        color: statusColor.withValues(alpha: 0.5),
+                        width: 0.85,
+                      ),
                     ),
                     child: Text(
                       status.toUpperCase(),
-                      style: monoStyle(fontSize: 10, color: statusColor),
+                      style: monoStyle(fontSize: 9.5, color: statusColor),
                     ),
                   ),
                 ],
