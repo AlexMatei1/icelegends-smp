@@ -1,321 +1,756 @@
-import crypto from 'crypto';
-import { Router } from 'express';
-import bcrypt from 'bcryptjs';
-import jwt from 'jsonwebtoken';
-import { z } from 'zod';
-import { env } from '../config/env';
-import { getDb, runInTransaction } from '../db/database';
+import crypto from "node:crypto";
+import bcrypt from "bcryptjs";
+import { Router } from "express";
+import { z } from "zod";
+import { db, runInTransaction } from "../db/database.js";
+import { provisionNewUserAssets } from "../db/seed.js";
 import {
-  AuthRequest,
-  MC_USER_RE,
   createRateLimiter,
+  extractIpPrefix,
+  generateRefreshToken,
+  hashToken,
+  optionalAuth,
   requireAuth,
+  signAccessToken,
+} from "../middleware/auth.js";
+import { AppError, asyncHandler, parseOrThrow } from "../middleware/errors.js";
+import {
+  addLedgerEntry,
+  createNotification,
+  getUserSummaryById,
+  mapUserSummary,
+  type UserDbRow,
+} from "../services/economy.js";
+import { withLock, withLocks } from "../services/locks.js";
+import type {
+  AuthResponse,
+  CodexProfile,
+  LedgerEntry,
+  LedgerKind,
+  NotificationItem,
   Role,
-} from '../middleware/auth';
-import { computePlayerSummary, notifyUser } from '../services/economy';
+  SessionItem,
+} from "../types/models.js";
 
 const router = Router();
-const authLimiter = createRateLimiter(15 * 60 * 1000, 30);
 
-const registerSchema = z.object({
-  username: z.string().trim().regex(MC_USER_RE, 'Username Minecraft invalid (3-16 caractere).'),
-  password: z.string().min(6, 'Parola trebuie să aibă minim 6 caractere.').max(100),
-  linkCode: z.string().trim().optional(),
-  deviceName: z.string().trim().max(80).optional(),
-  platform: z.enum(['web', 'ios']).optional(),
+const authRateLimiter = createRateLimiter({
+  windowMs: 60_000,
+  max: 10,
+  keyPrefix: "auth",
 });
 
-const loginSchema = z.object({
-  username: z.string().trim().min(1),
-  password: z.string().min(1),
-  deviceName: z.string().trim().max(80).optional(),
-  platform: z.enum(['web', 'ios']).optional(),
-});
+const registerSchema = z
+  .object({
+    username: z
+      .string()
+      .regex(/^[A-Za-z0-9_]{3,16}$/, "Numele de utilizator trebuie să aibă 3-16 caractere (litere, cifre, _)."),
+    email: z.string().trim().email("Adresă de email invalidă.").max(120),
+    password: z.string().min(8, "Parola trebuie să aibă cel puțin 8 caractere.").max(72),
+  })
+  .strict();
 
-function issueSession(account: { id: number; uuid: string; username: string; role: Role }, deviceName: string, platform: 'web' | 'ios') {
-  const sid = crypto.randomUUID();
-  const refreshRaw = crypto.randomBytes(32).toString('hex');
-  const refreshHash = crypto.createHash('sha256').update(refreshRaw).digest('hex');
-  const expiresAt = Math.floor(Date.now() / 1000) + 30 * 86400;
+const loginSchema = z
+  .object({
+    identifier: z.string().trim().min(3).max(120),
+    password: z.string().min(1).max(72),
+  })
+  .strict();
 
-  getDb()
-    .prepare(
-      `INSERT INTO sessions (id, account_id, refresh_token_hash, device_name, platform, expires_at)
-       VALUES (?, ?, ?, ?, ?, ?)`
-    )
-    .run(sid, account.id, refreshHash, deviceName, platform, expiresAt);
+const refreshSchema = z
+  .object({
+    refreshToken: z.string().min(32).max(128),
+  })
+  .strict();
 
-  const accessToken = jwt.sign(
-    { sub: account.id, uuid: account.uuid, username: account.username, role: account.role, sid },
-    env.jwtSecret,
-    { expiresIn: '2h' }
+const logoutSchema = z
+  .object({
+    refreshToken: z.string().min(1).max(128).optional(),
+  })
+  .strict();
+
+const updateProfileSchema = z
+  .object({
+    displayName: z.string().trim().min(2).max(24).optional(),
+    bio: z.string().trim().max(200).optional(),
+    title: z.string().trim().max(32).optional(),
+    avatarUrl: z
+      .union([
+        z
+          .string()
+          .trim()
+          .url()
+          .max(300)
+          .refine((u) => u.startsWith("https://"), "Avatar URL trebuie să folosească HTTPS."),
+        z.null(),
+      ])
+      .optional(),
+  })
+  .strict();
+
+const notificationsQuerySchema = z
+  .object({
+    unreadOnly: z.enum(["true", "false"]).optional(),
+    limit: z.coerce.number().int().min(1).max(100).optional().default(50),
+  })
+  .strict();
+
+const ledgerQuerySchema = z
+  .object({
+    limit: z.coerce.number().int().min(1).max(100).optional().default(50),
+    before: z.string().datetime().optional(),
+  })
+  .strict();
+
+const repBodySchema = z
+  .object({
+    note: z.string().trim().max(80).optional().default(""),
+  })
+  .strict();
+
+function createSessionForUser(params: {
+  userId: string;
+  username: string;
+  role: Role;
+  userAgent: string;
+  ipPrefix: string;
+  nowIso: string;
+}): { sessionId: string; accessToken: string; refreshToken: string } {
+  const sessionId = `ses_${crypto.randomUUID().slice(0, 12)}`;
+  const refreshToken = generateRefreshToken();
+  const tokenHash = hashToken(refreshToken);
+  const expiresAt = new Date(Date.parse(params.nowIso) + 30 * 24 * 3600 * 1000).toISOString();
+
+  db.prepare(
+    `INSERT INTO sessions (
+      id, user_id, token_hash, user_agent, ip_prefix, created_at, last_used_at, expires_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    sessionId,
+    params.userId,
+    tokenHash,
+    params.userAgent.slice(0, 180),
+    params.ipPrefix,
+    params.nowIso,
+    params.nowIso,
+    expiresAt
   );
 
-  return { accessToken, refreshToken: `${sid}.${refreshRaw}`, sessionId: sid };
-}
-
-function setAuthCookies(res: import('express').Response, accessToken: string) {
-  res.cookie('icl_access', accessToken, {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: env.isProd,
-    maxAge: 2 * 3600 * 1000,
+  const accessToken = signAccessToken({
+    sub: params.userId,
+    username: params.username,
+    role: params.role,
+    sid: sessionId,
   });
+
+  return { sessionId, accessToken, refreshToken };
 }
 
-// POST /api/auth/register
-router.post('/auth/register', authLimiter, (req, res) => {
-  const parsed = registerSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues[0]?.message || 'Date invalide.' });
-    return;
-  }
+router.post(
+  "/api/auth/register",
+  authRateLimiter,
+  asyncHandler(async (req, res) => {
+    const body = parseOrThrow(registerSchema, req.body);
+    const nowIso = new Date().toISOString();
+    const passwordHash = await bcrypt.hash(body.password, 12);
+    const userAgent = String(req.headers["user-agent"] ?? "unknown");
+    const ipPrefix = extractIpPrefix(req);
 
-  const { username, password, linkCode, deviceName = 'IceLegends Client', platform = 'web' } = parsed.data;
-  const db = getDb();
+    const response: AuthResponse = runInTransaction(() => {
+      const existing = db
+        .prepare(`SELECT id, username, email FROM users WHERE username = ? OR email = ?`)
+        .get(body.username, body.email) as { id: string; username: string; email: string } | undefined;
 
-  let uuid = crypto
-    .createHash('md5')
-    .update(`OfflinePlayer:${username}`)
-    .digest('hex')
-    .replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
+      if (existing) {
+        throw new AppError(
+          409,
+          "CONFLICT",
+          "Numele de utilizator sau adresa de email este deja folosită."
+        );
+      }
 
-  if (linkCode) {
-    const codeRow = db
-      .prepare('SELECT * FROM link_codes WHERE code = ? AND used = 0 AND expires_at > unixepoch()')
-      .get(linkCode) as { uuid: string; username: string } | undefined;
-    if (!codeRow || codeRow.username.toLowerCase() !== username.toLowerCase()) {
-      res.status(400).json({ error: 'Codul /registerweb este invalid sau expirat.' });
-      return;
+      const userId = `usr_${crypto.randomUUID().slice(0, 12)}`;
+      db.prepare(
+        `INSERT INTO users (
+          id, username, email, password_hash, display_name, role, glaci, shards, created_at
+        ) VALUES (?, ?, ?, ?, ?, 'player', 2500, 25, ?)`
+      ).run(userId, body.username, body.email, passwordHash, body.username, nowIso);
+
+      provisionNewUserAssets(userId, nowIso);
+
+      addLedgerEntry({
+        userId,
+        kind: "admin",
+        deltaGlaci: 2500,
+        deltaShards: 25,
+        balanceAfter: 2500,
+        note: "Pachet de bun venit IceLegends v4",
+        createdAt: nowIso,
+      });
+
+      const session = createSessionForUser({
+        userId,
+        username: body.username,
+        role: "player",
+        userAgent,
+        ipPrefix,
+        nowIso,
+      });
+
+      const user = getUserSummaryById(userId)!;
+      return {
+        accessToken: session.accessToken,
+        refreshToken: session.refreshToken,
+        user,
+      };
+    });
+
+    res.status(201).json(response);
+  })
+);
+
+router.post(
+  "/api/auth/login",
+  authRateLimiter,
+  asyncHandler(async (req, res) => {
+    const body = parseOrThrow(loginSchema, req.body);
+
+    const userRow = db
+      .prepare(
+        `SELECT id, username, role, password_hash, banned_until
+         FROM users
+         WHERE username = ? OR email = ?`
+      )
+      .get(body.identifier, body.identifier) as
+      | {
+          id: string;
+          username: string;
+          role: Role;
+          password_hash: string;
+          banned_until: string | null;
+        }
+      | undefined;
+
+    if (!userRow) {
+      throw new AppError(401, "UNAUTHORIZED", "Date de autentificare invalide.");
     }
-    uuid = codeRow.uuid;
-    db.prepare('UPDATE link_codes SET used = 1 WHERE code = ?').run(linkCode);
-  }
 
-  const existing = db.prepare('SELECT id FROM accounts WHERE username = ? COLLATE NOCASE').get(username);
-  if (existing) {
-    res.status(409).json({ error: 'Există deja un cont cu acest username.' });
-    return;
-  }
+    const validPassword = await bcrypt.compare(body.password, userRow.password_hash);
+    if (!validPassword) {
+      throw new AppError(401, "UNAUTHORIZED", "Date de autentificare invalide.");
+    }
 
-  const totalAccounts = (db.prepare('SELECT COUNT(*) as c FROM accounts').get()?.c as number) || 0;
-  const role: Role =
-    (env.ownerUsername && env.ownerUsername.toLowerCase() === username.toLowerCase()) || totalAccounts === 0
-      ? 'owner'
-      : 'player';
+    if (userRow.banned_until && Date.parse(userRow.banned_until) > Date.now()) {
+      throw new AppError(
+        403,
+        "FORBIDDEN",
+        `Contul tău este suspendat până la ${userRow.banned_until}.`
+      );
+    }
 
-  const passwordHash = bcrypt.hashSync(password, 10);
+    const nowIso = new Date().toISOString();
+    const userAgent = String(req.headers["user-agent"] ?? "unknown");
+    const ipPrefix = extractIpPrefix(req);
 
-  const accountId = runInTransaction((tx) => {
-    const ins = tx
-      .prepare('INSERT INTO accounts (uuid, username, password_hash, role, coins) VALUES (?, ?, ?, ?, 1000)')
-      .run(uuid, username, passwordHash, role);
-    const id = Number(ins.lastInsertRowid);
-    const elements = ['pamant', 'foc', 'viata', 'apa', 'vant'];
-    const insSkill = tx.prepare('INSERT INTO element_skills (account_id, element, xp, level) VALUES (?, ?, 0, 1)');
-    for (const el of elements) insSkill.run(id, el);
-    // Starter Extractor so new players can interact immediately on iPhone/Web
-    tx.prepare(
-      `INSERT INTO extractors (account_id, element, resource_id, resource_name, tier, fuel_until)
-       VALUES (?, 'pamant', 'diamond', 'Diamant Pur', 1, unixepoch() + 86400)`
-    ).run(id);
-    return id;
-  });
+    const response: AuthResponse = runInTransaction(() => {
+      const session = createSessionForUser({
+        userId: userRow.id,
+        username: userRow.username,
+        role: userRow.role,
+        userAgent,
+        ipPrefix,
+        nowIso,
+      });
+      const user = getUserSummaryById(userRow.id)!;
+      return {
+        accessToken: session.accessToken,
+        refreshToken: session.refreshToken,
+        user,
+      };
+    });
 
-  const tokens = issueSession({ id: accountId, uuid, username, role }, deviceName, platform);
-  setAuthCookies(res, tokens.accessToken);
-  notifyUser(accountId, 'welcome', 'Bun venit în IceLegends SMP RPG!', 'Ai primit 1.000 coins și un Extractor de Diamant gratuit.');
+    res.status(200).json(response);
+  })
+);
 
-  res.status(201).json({
-    ok: true,
-    token: tokens.accessToken,
-    refreshToken: tokens.refreshToken,
-    user: computePlayerSummary(accountId),
-  });
-});
+router.post(
+  "/api/auth/refresh",
+  authRateLimiter,
+  asyncHandler(async (req, res) => {
+    const body = parseOrThrow(refreshSchema, req.body);
+    const tokenHash = hashToken(body.refreshToken);
+    const nowIso = new Date().toISOString();
+    const userAgent = String(req.headers["user-agent"] ?? "unknown");
+    const ipPrefix = extractIpPrefix(req);
 
-// POST /api/auth/login
-router.post('/auth/login', authLimiter, (req, res) => {
-  const parsed = loginSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: 'Completează username-ul și parola.' });
-    return;
-  }
-  const { username, password, deviceName = 'IceLegends Client', platform = 'web' } = parsed.data;
-  const db = getDb();
-  const acc = db.prepare('SELECT * FROM accounts WHERE username = ? COLLATE NOCASE').get(username) as
-    | { id: number; uuid: string; username: string; password_hash: string; role: Role }
-    | undefined;
+    const existingSession = db
+      .prepare(
+        `SELECT id, user_id, revoked_at, expires_at, replaced_by_session_id
+         FROM sessions
+         WHERE token_hash = ?`
+      )
+      .get(tokenHash) as
+      | {
+          id: string;
+          user_id: string;
+          revoked_at: string | null;
+          expires_at: string;
+          replaced_by_session_id: string | null;
+        }
+      | undefined;
 
-  if (!acc || !bcrypt.compareSync(password, acc.password_hash)) {
-    res.status(401).json({ error: 'Username sau parolă incorectă.' });
-    return;
-  }
+    if (!existingSession) {
+      throw new AppError(401, "UNAUTHORIZED", "Refresh token invalid.");
+    }
 
-  db.prepare('UPDATE accounts SET last_seen_at = unixepoch() WHERE id = ?').run(acc.id);
-  const tokens = issueSession(acc, deviceName, platform);
-  setAuthCookies(res, tokens.accessToken);
+    // Reuse detection: if an already-rotated/revoked refresh token is presented, revoke all user sessions
+    if (existingSession.revoked_at !== null || existingSession.replaced_by_session_id !== null) {
+      runInTransaction(() => {
+        db.prepare(
+          `UPDATE sessions SET revoked_at = COALESCE(revoked_at, ?) WHERE user_id = ?`
+        ).run(nowIso, existingSession.user_id);
+      });
+      throw new AppError(
+        401,
+        "UNAUTHORIZED",
+        "Reutilizare de token detectată. Toate sesiunile au fost revocate din motive de securitate."
+      );
+    }
 
-  res.json({
-    ok: true,
-    token: tokens.accessToken,
-    refreshToken: tokens.refreshToken,
-    user: computePlayerSummary(acc.id),
-  });
-});
+    if (Date.parse(existingSession.expires_at) <= Date.now()) {
+      throw new AppError(401, "UNAUTHORIZED", "Refresh token expirat.");
+    }
 
-// POST /api/auth/refresh
-router.post('/auth/refresh', (req, res) => {
-  const raw = String(req.body?.refreshToken || '');
-  const [sid, secret] = raw.split('.');
-  if (!sid || !secret) {
-    res.status(400).json({ error: 'Refresh token invalid.' });
-    return;
-  }
-  const db = getDb();
-  const session = db
-    .prepare('SELECT * FROM sessions WHERE id = ? AND revoked = 0 AND expires_at > unixepoch()')
-    .get(sid) as { id: string; account_id: number; refresh_token_hash: string } | undefined;
+    const response: AuthResponse = await withLock(`account:${existingSession.user_id}`, () =>
+      runInTransaction(() => {
+        const userRow = db
+          .prepare(`SELECT id, username, role, banned_until FROM users WHERE id = ?`)
+          .get(existingSession.user_id) as
+          | { id: string; username: string; role: Role; banned_until: string | null }
+          | undefined;
 
-  const hash = crypto.createHash('sha256').update(secret).digest('hex');
-  if (!session || session.refresh_token_hash !== hash) {
-    res.status(401).json({ error: 'Sesiune expirată sau revocată.' });
-    return;
-  }
+        if (!userRow) {
+          throw new AppError(401, "UNAUTHORIZED", "Contul nu mai există.");
+        }
+        if (userRow.banned_until && Date.parse(userRow.banned_until) > Date.now()) {
+          throw new AppError(403, "FORBIDDEN", "Contul este suspendat.");
+        }
 
-  const acc = db.prepare('SELECT id, uuid, username, role FROM accounts WHERE id = ?').get(session.account_id) as
-    | { id: number; uuid: string; username: string; role: Role }
-    | undefined;
-  if (!acc) {
-    res.status(401).json({ error: 'Cont inexistent.' });
-    return;
-  }
+        const nextSession = createSessionForUser({
+          userId: userRow.id,
+          username: userRow.username,
+          role: userRow.role,
+          userAgent,
+          ipPrefix,
+          nowIso,
+        });
 
-  const accessToken = jwt.sign(
-    { sub: acc.id, uuid: acc.uuid, username: acc.username, role: acc.role, sid: session.id },
-    env.jwtSecret,
-    { expiresIn: '2h' }
-  );
-  setAuthCookies(res, accessToken);
-  res.json({ ok: true, token: accessToken });
-});
+        db.prepare(
+          `UPDATE sessions
+           SET revoked_at = ?, replaced_by_session_id = ?, last_used_at = ?
+           WHERE id = ?`
+        ).run(nowIso, nextSession.sessionId, nowIso, existingSession.id);
 
-// POST /api/auth/logout
-router.post('/auth/logout', requireAuth, (req: AuthRequest, res) => {
-  if (req.user?.sessionId) {
-    getDb().prepare('UPDATE sessions SET revoked = 1 WHERE id = ?').run(req.user.sessionId);
-  }
-  res.clearCookie('icl_access');
-  res.json({ ok: true });
-});
+        const user = getUserSummaryById(userRow.id)!;
+        return {
+          accessToken: nextSession.accessToken,
+          refreshToken: nextSession.refreshToken,
+          user,
+        };
+      })
+    );
 
-// GET /api/me
-router.get('/me', requireAuth, (req: AuthRequest, res) => {
-  res.json({ user: computePlayerSummary(req.user!.id) });
-});
+    res.status(200).json(response);
+  })
+);
 
-// PATCH /api/me/profile
-router.patch('/me/profile', requireAuth, (req: AuthRequest, res) => {
-  const schema = z.object({
-    bio: z.string().trim().max(240).optional(),
-    title: z.string().trim().min(2).max(40).optional(),
-    discordHandle: z.string().trim().max(50).optional(),
-  });
-  const parsed = schema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: 'Date profil invalide.' });
-    return;
-  }
-  const db = getDb();
-  const cur = db.prepare('SELECT bio, title, discord_handle FROM accounts WHERE id = ?').get(req.user!.id) as {
-    bio: string;
-    title: string;
-    discord_handle: string;
-  };
-  db.prepare('UPDATE accounts SET bio = ?, title = ?, discord_handle = ? WHERE id = ?').run(
-    parsed.data.bio ?? cur.bio,
-    parsed.data.title ?? cur.title,
-    parsed.data.discordHandle ?? cur.discord_handle,
-    req.user!.id
-  );
-  res.json({ ok: true, user: computePlayerSummary(req.user!.id) });
-});
+router.post(
+  "/api/auth/logout",
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const body = parseOrThrow(logoutSchema, req.body ?? {});
+    const nowIso = new Date().toISOString();
+    const auth = req.auth!;
 
-// GET /api/me/sessions & DELETE /api/me/sessions/:id
-router.get('/me/sessions', requireAuth, (req: AuthRequest, res) => {
-  const rows = getDb()
-    .prepare('SELECT id, device_name, platform, created_at, expires_at FROM sessions WHERE account_id = ? AND revoked = 0 ORDER BY created_at DESC')
-    .all(req.user!.id);
-  res.json({ sessions: rows, currentSessionId: req.user!.sessionId });
-});
+    runInTransaction(() => {
+      db.prepare(`UPDATE sessions SET revoked_at = ? WHERE id = ? AND user_id = ?`).run(
+        nowIso,
+        auth.sessionId,
+        auth.userId
+      );
+      if (body.refreshToken) {
+        const hash = hashToken(body.refreshToken);
+        db.prepare(`UPDATE sessions SET revoked_at = ? WHERE token_hash = ? AND user_id = ?`).run(
+          nowIso,
+          hash,
+          auth.userId
+        );
+      }
+    });
 
-router.delete('/me/sessions/:id', requireAuth, (req: AuthRequest, res) => {
-  getDb()
-    .prepare('UPDATE sessions SET revoked = 1 WHERE id = ? AND account_id = ?')
-    .run(req.params.id, req.user!.id);
-  res.json({ ok: true });
-});
+    res.status(200).json({ ok: true });
+  })
+);
 
-// GET /api/me/notifications & POST /api/me/notifications/read
-router.get('/me/notifications', requireAuth, (req: AuthRequest, res) => {
-  const rows = getDb()
-    .prepare('SELECT * FROM notifications WHERE account_id = ? ORDER BY created_at DESC LIMIT 40')
-    .all(req.user!.id);
-  res.json({ notifications: rows });
-});
+router.get(
+  "/api/me",
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const user = getUserSummaryById(req.auth!.userId);
+    if (!user) {
+      throw new AppError(404, "NOT_FOUND", "Utilizatorul nu a fost găsit.");
+    }
+    res.status(200).json({ user });
+  })
+);
 
-router.post('/me/notifications/read', requireAuth, (req: AuthRequest, res) => {
-  getDb().prepare('UPDATE notifications SET read = 1 WHERE account_id = ?').run(req.user!.id);
-  res.json({ ok: true });
-});
+router.patch(
+  "/api/me/profile",
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const body = parseOrThrow(updateProfileSchema, req.body);
+    const userId = req.auth!.userId;
 
-// GET /api/me/ledger
-router.get('/me/ledger', requireAuth, (req: AuthRequest, res) => {
-  const rows = getDb()
-    .prepare('SELECT * FROM ledger WHERE account_id = ? ORDER BY created_at DESC LIMIT 50')
-    .all(req.user!.id);
-  res.json({ ledger: rows });
-});
+    const updated = runInTransaction(() => {
+      const current = db
+        .prepare(`SELECT display_name, bio, title, avatar_url FROM users WHERE id = ?`)
+        .get(userId) as
+        | { display_name: string; bio: string; title: string; avatar_url: string | null }
+        | undefined;
+      if (!current) {
+        throw new AppError(404, "NOT_FOUND", "Utilizatorul nu a fost găsit.");
+      }
 
-// GET /api/codex/:username — Public RPG Profile
-router.get('/codex/:username', (req, res) => {
-  const db = getDb();
-  const acc = db.prepare('SELECT id FROM accounts WHERE username = ? COLLATE NOCASE').get(req.params.username) as
-    | { id: number }
-    | undefined;
-  if (!acc) {
-    res.status(404).json({ error: 'Jucătorul nu a fost găsit în Codex.' });
-    return;
-  }
-  const summary = computePlayerSummary(acc.id);
-  const relics = db.prepare('SELECT * FROM relic_hall WHERE account_id = ? ORDER BY donated_at DESC').all(acc.id);
-  const collections = db.prepare('SELECT * FROM collections WHERE account_id = ? ORDER BY amount DESC').all(acc.id);
-  const clan = db
-    .prepare(
-      `SELECT c.id, c.name, c.tag, c.level, cm.role
-       FROM clan_members cm JOIN clans c ON c.id = cm.clan_id WHERE cm.account_id = ?`
-    )
-    .get(acc.id);
-  res.json({ profile: summary, relics, collections, clan: clan || null });
-});
+      db.prepare(
+        `UPDATE users
+         SET display_name = ?, bio = ?, title = ?, avatar_url = ?
+         WHERE id = ?`
+      ).run(
+        body.displayName ?? current.display_name,
+        body.bio ?? current.bio,
+        body.title ?? current.title,
+        body.avatarUrl !== undefined ? body.avatarUrl : current.avatar_url,
+        userId
+      );
 
-// POST /api/codex/:username/rep
-router.post('/codex/:username/rep', requireAuth, (req: AuthRequest, res) => {
-  const db = getDb();
-  const target = db.prepare('SELECT id, username FROM accounts WHERE username = ? COLLATE NOCASE').get(req.params.username) as
-    | { id: number; username: string }
-    | undefined;
-  if (!target) {
-    res.status(404).json({ error: 'Jucător negăsit.' });
-    return;
-  }
-  if (target.id === req.user!.id) {
-    res.status(400).json({ error: 'Nu îți poți da +rep singur.' });
-    return;
-  }
-  db.prepare('UPDATE accounts SET reputation = reputation + 1 WHERE id = ?').run(target.id);
-  notifyUser(target.id, 'rep', 'Ai primit +1 Reputație!', `${req.user!.username} ți-a acordat +rep în Codex.`);
-  res.json({ ok: true });
-});
+      return getUserSummaryById(userId)!;
+    });
+
+    res.status(200).json({ user: updated });
+  })
+);
+
+router.get(
+  "/api/me/sessions",
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const auth = req.auth!;
+    const rows = db
+      .prepare(
+        `SELECT id, user_agent, ip_prefix, created_at, last_used_at
+         FROM sessions
+         WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ?
+         ORDER BY last_used_at DESC`
+      )
+      .all(auth.userId, new Date().toISOString()) as {
+      id: string;
+      user_agent: string;
+      ip_prefix: string;
+      created_at: string;
+      last_used_at: string;
+    }[];
+
+    const sessions: SessionItem[] = rows.map((r) => ({
+      id: r.id,
+      userAgent: r.user_agent,
+      ipPrefix: r.ip_prefix,
+      createdAt: r.created_at,
+      lastUsedAt: r.last_used_at,
+      current: r.id === auth.sessionId,
+    }));
+
+    res.status(200).json({ sessions });
+  })
+);
+
+router.get(
+  "/api/me/notifications",
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const query = parseOrThrow(notificationsQuerySchema, req.query);
+    const userId = req.auth!.userId;
+    const unreadOnly = query.unreadOnly === "true";
+
+    const rows = db
+      .prepare(
+        unreadOnly
+          ? `SELECT id, type, title, body, read, created_at
+             FROM notifications
+             WHERE user_id = ? AND read = 0
+             ORDER BY created_at DESC
+             LIMIT ?`
+          : `SELECT id, type, title, body, read, created_at
+             FROM notifications
+             WHERE user_id = ?
+             ORDER BY created_at DESC
+             LIMIT ?`
+      )
+      .all(userId, query.limit) as {
+      id: string;
+      type: string;
+      title: string;
+      body: string;
+      read: number;
+      created_at: string;
+    }[];
+
+    const unreadRow = db
+      .prepare(`SELECT COUNT(*) AS cnt FROM notifications WHERE user_id = ? AND read = 0`)
+      .get(userId) as { cnt: number };
+
+    const notifications: NotificationItem[] = rows.map((r) => ({
+      id: r.id,
+      type: r.type,
+      title: r.title,
+      body: r.body,
+      read: r.read === 1,
+      createdAt: r.created_at,
+    }));
+
+    res.status(200).json({
+      notifications,
+      unreadCount: unreadRow.cnt,
+    });
+  })
+);
+
+router.get(
+  "/api/me/ledger",
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const query = parseOrThrow(ledgerQuerySchema, req.query);
+    const userId = req.auth!.userId;
+    const fetchLimit = query.limit + 1;
+
+    const rows = (
+      query.before
+        ? db
+            .prepare(
+              `SELECT id, kind, delta_glaci, delta_shards, balance_after, ref_id, note, created_at
+               FROM ledger_entries
+               WHERE user_id = ? AND created_at < ?
+               ORDER BY created_at DESC
+               LIMIT ?`
+            )
+            .all(userId, query.before, fetchLimit)
+        : db
+            .prepare(
+              `SELECT id, kind, delta_glaci, delta_shards, balance_after, ref_id, note, created_at
+               FROM ledger_entries
+               WHERE user_id = ?
+               ORDER BY created_at DESC
+               LIMIT ?`
+            )
+            .all(userId, fetchLimit)
+    ) as {
+      id: string;
+      kind: LedgerKind;
+      delta_glaci: number;
+      delta_shards: number;
+      balance_after: number;
+      ref_id: string | null;
+      note: string;
+      created_at: string;
+    }[];
+
+    const hasMore = rows.length > query.limit;
+    const sliced = hasMore ? rows.slice(0, query.limit) : rows;
+
+    const entries: LedgerEntry[] = sliced.map((r) => ({
+      id: r.id,
+      kind: r.kind,
+      deltaGlaci: r.delta_glaci,
+      deltaShards: r.delta_shards,
+      balanceAfter: r.balance_after,
+      refId: r.ref_id,
+      note: r.note,
+      createdAt: r.created_at,
+    }));
+
+    const nextCursor = hasMore && entries.length > 0 ? entries[entries.length - 1]!.createdAt : null;
+
+    res.status(200).json({ entries, nextCursor });
+  })
+);
+
+router.get(
+  "/api/codex/:username",
+  optionalAuth,
+  asyncHandler(async (req, res) => {
+    const username = String(req.params.username ?? "").trim();
+    const row = db
+      .prepare(
+        `SELECT u.*, c.tag AS clan_tag
+         FROM users u
+         LEFT JOIN clans c ON c.id = u.clan_id
+         WHERE u.username = ?`
+      )
+      .get(username) as UserDbRow | undefined;
+
+    if (!row) {
+      throw new AppError(404, "NOT_FOUND", "Jucătorul nu a fost găsit în Codex.");
+    }
+
+    const fullUser = mapUserSummary(row);
+    const {
+      glaci: _g,
+      shards: _s,
+      mutedUntil: _m,
+      bannedUntil: _b,
+      ...publicUser
+    } = fullUser;
+
+    const huntsWon = (
+      db
+        .prepare(`SELECT COUNT(*) AS cnt FROM hunt_runs WHERE user_id = ? AND outcome = 'victory'`)
+        .get(row.id) as { cnt: number }
+    ).cnt;
+
+    const auctionsWon = (
+      db
+        .prepare(
+          `SELECT COUNT(*) AS cnt FROM auctions WHERE highest_bidder_id = ? AND status = 'sold'`
+        )
+        .get(row.id) as { cnt: number }
+    ).cnt;
+
+    const extractorsLevelSum = (
+      db
+        .prepare(`SELECT COALESCE(SUM(level), 0) AS total FROM extractors WHERE user_id = ?`)
+        .get(row.id) as { total: number }
+    ).total;
+
+    const bankRow = db
+      .prepare(`SELECT tier FROM bank_accounts WHERE user_id = ?`)
+      .get(row.id) as { tier: number } | undefined;
+
+    const tradeVolume = (
+      db
+        .prepare(
+          `SELECT COALESCE(SUM(ABS(delta_glaci)), 0) AS vol
+           FROM ledger_entries
+           WHERE user_id = ? AND kind IN ('exchange_buy', 'exchange_sell', 'stock_trade')`
+        )
+        .get(row.id) as { vol: number }
+    ).vol;
+
+    const rankRow = db
+      .prepare(
+        `SELECT COUNT(*) + 1 AS rnk
+         FROM users
+         WHERE level > ? OR (level = ? AND xp > ?)`
+      )
+      .get(row.level, row.level, row.xp) as { rnk: number };
+
+    let canGiveRep = false;
+    if (req.auth && req.auth.userId !== row.id) {
+      const cutoff = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+      const recent = db
+        .prepare(
+          `SELECT id FROM reputation_logs
+           WHERE giver_id = ? AND target_id = ? AND created_at > ?
+           LIMIT 1`
+        )
+        .get(req.auth.userId, row.id, cutoff);
+      canGiveRep = !recent;
+    }
+
+    const profile: CodexProfile = {
+      user: publicUser,
+      stats: {
+        huntsWon,
+        auctionsWon,
+        extractorsLevelSum,
+        bankTier: bankRow?.tier ?? 1,
+        tradeVolume,
+        rank: rankRow.rnk,
+      },
+      canGiveRep,
+    };
+
+    res.status(200).json(profile);
+  })
+);
+
+router.post(
+  "/api/codex/:username/rep",
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const body = parseOrThrow(repBodySchema, req.body ?? {});
+    const targetUsername = String(req.params.username ?? "").trim();
+    const giverId = req.auth!.userId;
+
+    const target = db
+      .prepare(`SELECT id, username FROM users WHERE username = ?`)
+      .get(targetUsername) as { id: string; username: string } | undefined;
+
+    if (!target) {
+      throw new AppError(404, "NOT_FOUND", "Jucătorul nu a fost găsit.");
+    }
+    if (target.id === giverId) {
+      throw new AppError(409, "CONFLICT", "Nu îți poți acorda singur reputație.");
+    }
+
+    const result = await withLocks([`account:${giverId}`, `account:${target.id}`], () =>
+      runInTransaction(() => {
+        const now = Date.now();
+        const nowIso = new Date(now).toISOString();
+        const cutoff = new Date(now - 24 * 3600 * 1000).toISOString();
+
+        const recent = db
+          .prepare(
+            `SELECT created_at FROM reputation_logs
+             WHERE giver_id = ? AND target_id = ? AND created_at > ?
+             ORDER BY created_at DESC LIMIT 1`
+          )
+          .get(giverId, target.id, cutoff) as { created_at: string } | undefined;
+
+        if (recent) {
+          throw new AppError(
+            423,
+            "COOLDOWN_ACTIVE",
+            "Ai acordat deja reputație acestui jucător în ultimele 24 de ore."
+          );
+        }
+
+        db.prepare(
+          `INSERT INTO reputation_logs (id, giver_id, target_id, note, created_at)
+           VALUES (?, ?, ?, ?, ?)`
+        ).run(`rep_${crypto.randomUUID().slice(0, 12)}`, giverId, target.id, body.note, nowIso);
+
+        db.prepare(`UPDATE users SET reputation = reputation + 1 WHERE id = ?`).run(target.id);
+
+        const updated = db
+          .prepare(`SELECT reputation FROM users WHERE id = ?`)
+          .get(target.id) as { reputation: number };
+
+        createNotification(
+          target.id,
+          "reputation",
+          "Reputație primită (+1)",
+          `${req.auth!.username} ți-a acordat +1 reputație${body.note ? `: "${body.note}"` : "."}`
+        );
+
+        return {
+          targetUsername: target.username,
+          reputation: updated.reputation,
+          cooldownEndsAt: new Date(now + 24 * 3600 * 1000).toISOString(),
+        };
+      })
+    );
+
+    res.status(200).json(result);
+  })
+);
 
 export default router;

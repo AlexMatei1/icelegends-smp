@@ -1,61 +1,65 @@
-import fs from 'fs';
-import path from 'path';
-import { env } from '../config/env';
+import fs from "node:fs";
+import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { env } from "../config/env.js";
 
-// Use Node's built-in synchronous SQLite engine (Node 22.5+ / 26+)
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-const { DatabaseSync } = require('node:sqlite') as {
-  DatabaseSync: new (path: string) => SqliteDb;
-};
+const dbFilePath = path.resolve(env.DB_PATH);
+fs.mkdirSync(path.dirname(dbFilePath), { recursive: true });
 
-export interface SqliteStatement {
-  get(...params: unknown[]): Record<string, unknown> | undefined;
-  all(...params: unknown[]): Record<string, unknown>[];
-  run(...params: unknown[]): { changes: number; lastInsertRowid: number | bigint };
-}
+export const db = new DatabaseSync(dbFilePath);
 
-export interface SqliteDb {
-  exec(sql: string): void;
-  prepare(sql: string): SqliteStatement;
-  close(): void;
-}
+db.exec(`
+  PRAGMA journal_mode = WAL;
+  PRAGMA foreign_keys = ON;
+  PRAGMA busy_timeout = 5000;
+  PRAGMA synchronous = NORMAL;
+`);
 
-let _db: SqliteDb | null = null;
+let txDepth = 0;
 
-export function initDatabase(customPath?: string): SqliteDb {
-  const target = customPath || env.dbPath;
-  if (target !== ':memory:') {
-    fs.mkdirSync(path.dirname(path.resolve(target)), { recursive: true });
+/**
+ * Executes a synchronous callback inside an atomic SQLite `BEGIN IMMEDIATE` transaction.
+ * Supports safe nesting via SAVEPOINTs when composed across helpers.
+ */
+export function runInTransaction<T>(fn: () => T): T {
+  if (txDepth === 0) {
+    db.exec("BEGIN IMMEDIATE");
+    txDepth = 1;
+    try {
+      const result = fn();
+      db.exec("COMMIT");
+      txDepth = 0;
+      return result;
+    } catch (err) {
+      txDepth = 0;
+      try {
+        db.exec("ROLLBACK");
+      } catch {
+        // Ignore rollback failure if SQLite already aborted the transaction.
+      }
+      throw err;
+    }
   }
-  const db = new DatabaseSync(target);
-  db.exec('PRAGMA journal_mode = WAL;');
-  db.exec('PRAGMA foreign_keys = ON;');
-  db.exec('PRAGMA busy_timeout = 5000;');
-  _db = db;
-  return db;
-}
 
-export function getDb(): SqliteDb {
-  if (!_db) return initDatabase();
-  return _db;
-}
-
-export function runInTransaction<T>(fn: (db: SqliteDb) => T): T {
-  const db = getDb();
-  db.exec('BEGIN IMMEDIATE');
+  const sp = `sp_${txDepth++}`;
+  db.exec(`SAVEPOINT ${sp}`);
   try {
-    const result = fn(db);
-    db.exec('COMMIT');
+    const result = fn();
+    db.exec(`RELEASE SAVEPOINT ${sp}`);
+    txDepth--;
     return result;
   } catch (err) {
-    try { db.exec('ROLLBACK'); } catch { /* ignore */ }
+    txDepth--;
+    try {
+      db.exec(`ROLLBACK TO SAVEPOINT ${sp}`);
+      db.exec(`RELEASE SAVEPOINT ${sp}`);
+    } catch {
+      // Ignore savepoint rollback failure.
+    }
     throw err;
   }
 }
 
 export function closeDatabase(): void {
-  if (_db) {
-    _db.close();
-    _db = null;
-  }
+  db.close();
 }

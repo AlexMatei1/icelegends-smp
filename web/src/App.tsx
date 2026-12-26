@@ -1,221 +1,333 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
-  Snowflake, LayoutDashboard, Store, Flame, Users, ShieldAlert, LogOut, Gift, Coins, Sparkles,
+  Compass,
+  LogOut,
+  Shield,
+  Snowflake,
+  Store,
+  Swords,
+  Users,
+  Wifi,
+  WifiOff,
+  X,
 } from 'lucide-react';
-import { apiFetch, getToken, setToken, UserSummary } from './lib/api';
-import { AuthPage } from './pages/AuthPage';
-import { MarketPage } from './pages/MarketPage';
-import { RpgPage } from './pages/RpgPage';
-import { CommunityPage } from './pages/CommunityPage';
+import {
+  api,
+  clearTokens,
+  formatGlaci,
+  getAccessToken,
+  getRefreshToken,
+  hasMinRole,
+  liveSocket,
+} from './lib/api';
 import { AdminPage } from './pages/AdminPage';
+import { AuthPage } from './pages/AuthPage';
+import { CommunityPage } from './pages/CommunityPage';
+import { HudPage } from './pages/HudPage';
+import { MarketPage, type MarketSubTab } from './pages/MarketPage';
+import { RpgPage } from './pages/RpgPage';
+import type { UserSummary } from './types';
 
-type Tab = 'hud' | 'market' | 'rpg' | 'community' | 'admin';
+type MainTab = 'hud' | 'market' | 'rpg' | 'community' | 'admin';
 
-export default function App() {
+interface ToastItem {
+  id: string;
+  title: string;
+  body: string;
+  tone: 'info' | 'success' | 'error';
+}
+
+export function App() {
   const [user, setUser] = useState<UserSummary | null>(null);
-  const [checking, setChecking] = useState(true);
-  const [tab, setTab] = useState<Tab>('hud');
-  const [toast, setToast] = useState<string | null>(null);
+  const [bootstrapping, setBootstrapping] = useState(true);
+  const [activeTab, setActiveTab] = useState<MainTab>('hud');
+  const [marketInitialSubTab, setMarketInitialSubTab] = useState<MarketSubTab>('exchange');
+  const [wsConnected, setWsConnected] = useState(false);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
 
-  function showToast(msg: string) {
-    setToast(msg);
-    setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 4000);
-  }
+  const pushToast = useCallback(
+    (title: string, body: string, tone: 'info' | 'success' | 'error' = 'info') => {
+      const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      setToasts((prev) => [{ id, title, body, tone }, ...prev].slice(0, 4));
+      window.setTimeout(() => {
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+      }, 5500);
+    },
+    [],
+  );
 
-  async function refreshUser() {
-    try {
-      const r = await apiFetch<{ user: UserSummary }>('/api/me');
-      setUser(r.user);
-    } catch {
-      setToken(null);
-      setUser(null);
-    } finally {
-      setChecking(false);
-    }
-  }
-
+  // Bootstrap session
   useEffect(() => {
-    if (getToken()) refreshUser();
-    else setChecking(false);
+    let active = true;
+    async function init() {
+      if (!getAccessToken() && !getRefreshToken()) {
+        setBootstrapping(false);
+        return;
+      }
+      try {
+        const res = await api.getMe();
+        if (active) setUser(res.user);
+      } catch {
+        clearTokens();
+        if (active) setUser(null);
+      } finally {
+        if (active) setBootstrapping(false);
+      }
+    }
+    void init();
+    return () => {
+      active = false;
+    };
   }, []);
 
-  async function claimDaily() {
-    try {
-      const r = await apiFetch<{ streak: number; rewardCoins: number }>('/api/courier/daily', { method: 'POST' });
-      showToast(`Curierul Nordului: +${r.rewardCoins} coins (Streak Ziua ${r.streak})!`);
-      refreshUser();
-    } catch (e) {
-      showToast((e as Error).message);
+  // Live WebSocket lifecycle & global toast notifications
+  useEffect(() => {
+    if (!user) {
+      liveSocket.disconnect();
+      return;
     }
-  }
 
-  async function logout() {
-    try { await apiFetch('/api/auth/logout', { method: 'POST' }); } catch { /* ignore */ }
-    setToken(null);
+    liveSocket.connect();
+    const offStatus = liveSocket.onStatus(setWsConnected);
+    const offNotif = liveSocket.on('notification', (n) => {
+      pushToast(n.title, n.body, 'info');
+    });
+    const offEvent = liveSocket.on('event_launched', ({ event }) => {
+      pushToast(
+        `Eveniment Live (${event.multiplier}x)`,
+        `${event.title} — ${event.description}`,
+        'success',
+      );
+    });
+    const offSold = liveSocket.on('auction_sold', (data) => {
+      if (data.status === 'sold' && data.winnerUsername) {
+        pushToast(
+          'Licitație Finalizată',
+          `${data.itemName} câștigat de ${data.winnerUsername} pentru ${formatGlaci(data.finalPrice)} G.`,
+          'info',
+        );
+      }
+    });
+
+    return () => {
+      offStatus();
+      offNotif();
+      offEvent();
+      offSold();
+    };
+  }, [user, pushToast]);
+
+  async function handleLogout() {
+    const rt = getRefreshToken() ?? undefined;
+    try {
+      await api.logout(rt);
+    } catch {
+      // ignore network error on logout
+    }
+    clearTokens();
+    liveSocket.disconnect();
     setUser(null);
+    setActiveTab('hud');
   }
 
-  if (checking) {
+  const handlePurseUpdated = useCallback((purseGlaci: number) => {
+    setUser((prev) => (prev ? { ...prev, glaci: purseGlaci } : prev));
+  }, []);
+
+  if (bootstrapping) {
     return (
-      <div className="flex min-h-screen items-center justify-center text-sm text-[#64DFDF]">
-        Se încarcă Codex IceLegends...
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="flex flex-col items-center gap-3">
+          <Snowflake className="h-10 w-10 animate-spin text-[#64DFDF]" />
+          <p className="text-sm text-[#94A3B8]">Se conectează la IceLegends v4...</p>
+        </div>
       </div>
     );
   }
 
-  if (!user) return <AuthPage onAuth={(u) => setUser(u)} />;
+  if (!user) {
+    return (
+      <AuthPage
+        onAuthenticated={(loggedUser) => {
+          setUser(loggedUser);
+          pushToast('Bine ai venit!', `Salut, ${loggedUser.displayName}!`, 'success');
+        }}
+      />
+    );
+  }
 
-  const isStaff = ['helper', 'moderator', 'admin', 'owner'].includes(user.role);
+  const isStaff = hasMinRole(user.role, 'helper');
+  const navItems: { id: MainTab; label: string; icon: typeof Compass }[] = [
+    { id: 'hud', label: 'HUD', icon: Compass },
+    { id: 'market', label: 'Piață', icon: Store },
+    { id: 'rpg', label: 'RPG', icon: Swords },
+    { id: 'community', label: 'Comunitate', icon: Users },
+    ...(isStaff ? [{ id: 'admin' as const, label: 'Admin', icon: Shield }] : []),
+  ];
 
   return (
-    <div className="min-h-screen pb-16">
-      {/* Top Bar */}
-      <header className="sticky top-0 z-30 border-b border-cyan-400/15 bg-[#020810]/85 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
-          <div className="flex items-center gap-2.5">
-            <Snowflake className="h-6 w-6 text-[#64DFDF]" />
-            <span className="font-display text-lg font-extrabold tracking-wide text-white">
-              ICELEGENDS <span className="text-[#64DFDF]">v3</span>
-            </span>
+    <div className="min-h-screen pb-20 md:pb-10">
+      {/* Desktop Topbar */}
+      <header className="sticky top-0 z-30 border-b border-[#64DFDF]/15 bg-[#020810]/85 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
+          <div className="flex items-center gap-6">
+            <button
+              type="button"
+              onClick={() => setActiveTab('hud')}
+              className="flex items-center gap-2.5 text-left"
+            >
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#64DFDF]/40 bg-[#071426] shadow-aurora">
+                <Snowflake className="h-5 w-5 text-[#64DFDF]" />
+              </div>
+              <div>
+                <p className="font-display text-base font-extrabold leading-none text-white">
+                  IceLegends <span className="text-[#64DFDF]">v4</span>
+                </p>
+                <p className="mt-0.5 text-[10px] uppercase tracking-widest text-[#94A3B8]">
+                  SMP RPG Panel
+                </p>
+              </div>
+            </button>
+
+            <nav className="hidden md:flex items-center gap-1">
+              {navItems.map((item) => {
+                const Icon = item.icon;
+                const active = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      if (item.id === 'market') setMarketInitialSubTab('exchange');
+                      setActiveTab(item.id);
+                    }}
+                    className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold transition ${
+                      active
+                        ? 'bg-[#64DFDF]/15 text-[#64DFDF] border border-[#64DFDF]/40'
+                        : 'text-[#94A3B8] hover:bg-white/5 hover:text-white'
+                    }`}
+                  >
+                    <Icon className="h-4 w-4" />
+                    {item.label}
+                  </button>
+                );
+              })}
+            </nav>
           </div>
-          <nav className="hidden gap-1 md:flex">
-            {[
-              ['hud', 'Second-Screen HUD', LayoutDashboard],
-              ['market', 'Piață & Bancă', Store],
-              ['rpg', 'RPG & Arhonte', Flame],
-              ['community', 'Comunitate', Users],
-              ...(isStaff ? [['admin', 'Admin Center', ShieldAlert]] : []),
-            ].map(([id, label, Icon]) => {
-              const Comp = Icon as typeof LayoutDashboard;
-              return (
-                <button
-                  key={id as string}
-                  onClick={() => setTab(id as Tab)}
-                  className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
-                    tab === id ? 'bg-[#64DFDF] text-[#020810]' : 'text-slate-300 hover:bg-white/5'
-                  }`}
-                >
-                  <Comp className="h-3.5 w-3.5" />
-                  {label as string}
-                </button>
-              );
-            })}
-          </nav>
+
           <div className="flex items-center gap-3">
-            <div className="hidden text-right sm:block">
-              <div className="text-xs font-bold text-white">{user.username}</div>
-              <div className="text-[11px] font-semibold text-[#FFD580]">{user.coins.toLocaleString('ro-RO')} coins</div>
+            <div className="hidden sm:flex items-center gap-2 rounded-xl border border-[#FFD580]/25 bg-[#071426]/90 px-3 py-1.5 text-xs font-semibold text-[#FFD580] num">
+              {formatGlaci(user.glaci)} G
             </div>
-            <button onClick={logout} className="ice-btn-ghost p-2" title="Deconectare">
-              <LogOut className="h-4 w-4" />
+
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium ${
+                wsConnected
+                  ? 'border-[#64FFDA]/35 bg-[#64FFDA]/10 text-[#64FFDA]'
+                  : 'border-[#FF5E7E]/35 bg-[#FF5E7E]/10 text-[#FF5E7E]'
+              }`}
+              title={wsConnected ? 'WebSocket Live Conectat' : 'WebSocket Deconectat'}
+            >
+              {wsConnected ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
+              <span className="hidden sm:inline">{wsConnected ? 'Live' : 'Offline'}</span>
+            </span>
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="btn-ghost px-2.5 py-1.5 text-xs"
+              title="Deconectare"
+            >
+              <LogOut className="h-4 w-4 text-[#FF5E7E]" />
+              <span className="hidden sm:inline">Ieșire</span>
             </button>
           </div>
         </div>
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto max-w-6xl px-4 pt-6">
-        {tab === 'hud' && (
-          <div className="space-y-6">
-            {/* Hero Codex Card */}
-            <div className="ice-card flex flex-col justify-between gap-4 p-6 md:flex-row md:items-center">
-              <div className="flex items-center gap-4">
-                <img
-                  src={`https://crafatar.com/avatars/${user.uuid}?size=64&overlay`}
-                  alt={user.username}
-                  className="h-16 w-16 rounded-2xl border border-cyan-400/40 bg-slate-900"
-                />
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h1 className="font-display text-2xl font-extrabold text-white">{user.username}</h1>
-                    <span className="rounded-md bg-cyan-500/20 px-2 py-0.5 text-[10px] font-bold uppercase text-[#64DFDF]">{user.role}</span>
-                  </div>
-                  <p className="text-xs text-slate-400">{user.title} · Permis Sezon Lv.{user.seasonLevel} · Streak {user.dailyStreak} zile</p>
-                </div>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <button onClick={claimDaily} className="ice-btn-primary">
-                  <Gift className="h-4 w-4" /> Curierul Nordului
-                </button>
-                <button onClick={() => setTab('market')} className="ice-btn-ghost">
-                  Seif /claim ({user.pendingVault})
-                </button>
-              </div>
-            </div>
-
-            {/* Key Stats */}
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="ice-card p-4">
-                <div className="flex items-center gap-1.5 text-xs text-slate-400"><Sparkles className="h-3.5 w-3.5 text-[#64DFDF]" /> Puterea Legendei</div>
-                <div className="mt-1 font-display text-2xl font-extrabold text-[#64DFDF]">{user.legendPower}</div>
-              </div>
-              <div className="ice-card p-4">
-                <div className="flex items-center gap-1.5 text-xs text-slate-400"><Coins className="h-3.5 w-3.5 text-[#FFD580]" /> Avere Totală (Networth)</div>
-                <div className="mt-1 font-display text-2xl font-extrabold text-[#FFD580]">{user.networth.toLocaleString('ro-RO')}</div>
-              </div>
-              <div className="ice-card p-4">
-                <div className="text-xs text-slate-400">Portofel / Bancă</div>
-                <div className="mt-1 font-display text-lg font-bold text-white">
-                  {user.coins.toLocaleString('ro-RO')} <span className="text-xs text-slate-400">/ {user.bankBalance.toLocaleString('ro-RO')}</span>
-                </div>
-              </div>
-              <div className="ice-card p-4">
-                <div className="text-xs text-slate-400">Medie Elemente</div>
-                <div className="mt-1 font-display text-2xl font-extrabold text-[#64FFDA]">Lv. {user.skillAverage}</div>
-              </div>
-            </div>
-
-            {/* 5 Elements Mastery */}
-            <div className="ice-card p-5">
-              <h2 className="mb-4 font-display text-base font-bold text-white">Măiestria celor 5 Elemente</h2>
-              <div className="grid gap-3 sm:grid-cols-5">
-                {user.skills.map((s) => (
-                  <div key={s.element} className="rounded-xl border border-cyan-400/15 bg-black/30 p-3 text-center">
-                    <div className="text-xs font-bold uppercase text-[#64DFDF]">{s.element}</div>
-                    <div className="mt-1 font-display text-2xl font-extrabold text-white">Lv.{s.level}</div>
-                    <div className="text-[11px] text-slate-400">{s.xp} XP</div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
+      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
+        {activeTab === 'hud' && (
+          <HudPage
+            user={user}
+            onUserUpdated={setUser}
+            onNavigateVault={() => {
+              setMarketInitialSubTab('vault');
+              setActiveTab('market');
+            }}
+            onToast={pushToast}
+          />
         )}
-
-        {tab === 'market' && <MarketPage onRefreshUser={refreshUser} onToast={showToast} />}
-        {tab === 'rpg' && <RpgPage onRefreshUser={refreshUser} onToast={showToast} />}
-        {tab === 'community' && <CommunityPage onRefreshUser={refreshUser} onToast={showToast} />}
-        {tab === 'admin' && isStaff && <AdminPage onToast={showToast} />}
+        {activeTab === 'market' && (
+          <MarketPage
+            user={user}
+            initialSubTab={marketInitialSubTab}
+            onPurseUpdated={handlePurseUpdated}
+            onToast={pushToast}
+          />
+        )}
+        {activeTab === 'rpg' && (
+          <RpgPage onPurseUpdated={handlePurseUpdated} onToast={pushToast} />
+        )}
+        {activeTab === 'community' && (
+          <CommunityPage user={user} onUserUpdated={setUser} onToast={pushToast} />
+        )}
+        {activeTab === 'admin' && isStaff && <AdminPage user={user} onToast={pushToast} />}
       </main>
 
       {/* Mobile Bottom Nav */}
-      <nav className="fixed bottom-0 left-0 right-0 z-30 flex justify-around border-t border-cyan-400/15 bg-[#020810]/95 py-2 backdrop-blur md:hidden">
-        {[
-          ['hud', 'HUD', LayoutDashboard],
-          ['market', 'Piață', Store],
-          ['rpg', 'RPG', Flame],
-          ['community', 'Social', Users],
-          ...(isStaff ? [['admin', 'Admin', ShieldAlert]] : []),
-        ].map(([id, label, Icon]) => {
-          const Comp = Icon as typeof LayoutDashboard;
-          return (
-            <button
-              key={id as string}
-              onClick={() => setTab(id as Tab)}
-              className={`flex flex-col items-center gap-0.5 text-[10px] font-semibold ${tab === id ? 'text-[#64DFDF]' : 'text-slate-400'}`}
-            >
-              <Comp className="h-4 w-4" />
-              {label as string}
-            </button>
-          );
-        })}
+      <nav className="fixed bottom-0 inset-x-0 z-30 border-t border-[#64DFDF]/20 bg-[#020810]/95 backdrop-blur-xl md:hidden">
+        <div className="flex items-center justify-around px-2 py-2">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveTab(item.id)}
+                className={`flex flex-col items-center gap-0.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
+                  active ? 'text-[#64DFDF]' : 'text-[#94A3B8]'
+                }`}
+              >
+                <Icon className="h-5 w-5" />
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
       </nav>
 
-      {/* Toast */}
-      {toast && (
-        <div className="fixed bottom-16 right-4 z-50 rounded-xl border border-cyan-400/40 bg-[#071426] px-4 py-2.5 text-xs font-semibold text-white shadow-xl md:bottom-6">
-          {toast}
-        </div>
-      )}
+      {/* Live Toast Stack */}
+      <div className="fixed right-4 top-16 z-50 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2">
+        {toasts.map((t) => (
+          <div
+            key={t.id}
+            className={`glass-card flex items-start justify-between gap-2 p-3.5 text-xs ${
+              t.tone === 'error'
+                ? 'border-[#FF5E7E]/50'
+                : t.tone === 'success'
+                  ? 'border-[#64FFDA]/50'
+                  : 'border-[#64DFDF]/40'
+            }`}
+          >
+            <div>
+              <p className="font-semibold text-white">{t.title}</p>
+              <p className="mt-0.5 text-[#94A3B8]">{t.body}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setToasts((prev) => prev.filter((item) => item.id !== t.id))}
+              className="text-[#94A3B8] hover:text-white"
+              aria-label="Închide notificarea"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
+
+export default App;

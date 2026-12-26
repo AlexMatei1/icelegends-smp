@@ -1,261 +1,1014 @@
-import { Router } from 'express';
-import { z } from 'zod';
-import { getDb, runInTransaction } from '../db/database';
-import { AuthRequest, MC_USER_RE, requireAuth } from '../middleware/auth';
-import { adjustCoins, notifyUser } from '../services/economy';
-import { withLock } from '../services/locks';
-import { rcon, sanitizeMcArg } from '../services/rcon';
-import { wsHub } from '../services/wsHub';
+import crypto from "node:crypto";
+import { Router } from "express";
+import { z } from "zod";
+import { db, runInTransaction } from "../db/database.js";
+import { createRateLimiter, optionalAuth, requireAuth } from "../middleware/auth.js";
+import { AppError, asyncHandler, parseOrThrow } from "../middleware/errors.js";
+import { addLedgerEntry, createNotification } from "../services/economy.js";
+import { withLock, withLocks } from "../services/locks.js";
+import { wsHub } from "../services/wsHub.js";
+import {
+  ROLE_RANK,
+  type Announcement,
+  type Bounty,
+  type ChatChannel,
+  type ChatMessage,
+  type Clan,
+  type LeaderboardEntry,
+  type Role,
+  type War,
+  type WarStatus,
+} from "../types/models.js";
 
 const router = Router();
 
-// ── 1. Clanuri (Ghilde) ────────────────────────────────────────────────
-router.get('/clans', (_req, res) => {
-  const rows = getDb()
-    .prepare(
-      `SELECT c.*, a.username as owner_name,
-        (SELECT COUNT(*) FROM clan_members cm WHERE cm.clan_id = c.id) as member_count
-       FROM clans c JOIN accounts a ON a.id = c.owner_id
-       ORDER BY c.level DESC, c.wins DESC`
-    )
-    .all();
-  res.json({ clans: rows });
+const CLAN_CREATE_COST = 5_000;
+
+const chatRateLimiter = createRateLimiter({
+  windowMs: 60_000,
+  max: 20,
+  keyPrefix: "chat",
 });
 
-router.post('/clans', requireAuth, async (req: AuthRequest, res) => {
-  const schema = z.object({
+const emptyBodySchema = z.object({}).strict();
+
+const clansQuerySchema = z
+  .object({
+    q: z.string().trim().max(48).optional(),
+  })
+  .strict();
+
+const createClanSchema = z
+  .object({
     name: z.string().trim().min(3).max(24),
-    tag: z.string().trim().regex(/^[A-Za-z0-9]{2,5}$/, 'Tag-ul trebuie să aibă 2-5 caractere alfanumerice.'),
-    description: z.string().trim().max(180).default(''),
-  });
-  const parsed = schema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues[0]?.message || 'Date clan invalide.' });
-    return;
-  }
-  try {
-    const clanId = await withLock(`account:${req.user!.id}`, () => {
-      const db = getDb();
-      const inClan = db.prepare('SELECT clan_id FROM clan_members WHERE account_id = ?').get(req.user!.id);
-      if (inClan) throw new Error('Ești deja într-un clan.');
-      adjustCoins(req.user!.id, -500, 'clan_create', `Creare clan ${parsed.data.name}`);
-      return runInTransaction((tx) => {
-        const ins = tx
-          .prepare('INSERT INTO clans (name, tag, owner_id, description) VALUES (?, ?, ?, ?)')
-          .run(parsed.data.name, parsed.data.tag.toUpperCase(), req.user!.id, parsed.data.description);
-        const id = Number(ins.lastInsertRowid);
-        tx.prepare("INSERT INTO clan_members (clan_id, account_id, role) VALUES (?, ?, 'leader')").run(id, req.user!.id);
-        return id;
-      });
-    });
-    res.status(201).json({ ok: true, clanId });
-  } catch (e) {
-    res.status(400).json({ error: (e as Error).message });
-  }
-});
+    tag: z
+      .string()
+      .trim()
+      .regex(/^[A-Z0-9]{2,5}$/, "Tag-ul clanului trebuie să aibă 2-5 caractere (A-Z, 0-9)."),
+    description: z.string().trim().max(160).optional().default(""),
+  })
+  .strict();
 
-router.post('/clans/:id/join', requireAuth, (req: AuthRequest, res) => {
-  const clanId = Number(req.params.id);
-  const db = getDb();
-  const inClan = db.prepare('SELECT clan_id FROM clan_members WHERE account_id = ?').get(req.user!.id);
-  if (inClan) {
-    res.status(400).json({ error: 'Ești deja membru într-un clan.' });
-    return;
-  }
-  const clan = db.prepare('SELECT id FROM clans WHERE id = ?').get(clanId);
-  if (!clan) {
-    res.status(404).json({ error: 'Clan inexistent.' });
-    return;
-  }
-  db.prepare("INSERT INTO clan_members (clan_id, account_id, role) VALUES (?, ?, 'member')").run(clanId, req.user!.id);
-  res.json({ ok: true });
-});
+const warsQuerySchema = z
+  .object({
+    status: z.enum(["pending", "active", "completed", "declined", ""]).optional(),
+  })
+  .strict();
 
-router.post('/clans/leave', requireAuth, (req: AuthRequest, res) => {
-  getDb().prepare('DELETE FROM clan_members WHERE account_id = ?').run(req.user!.id);
-  res.json({ ok: true });
-});
+const declareWarSchema = z
+  .object({
+    defenderClanId: z.string().min(1).max(64),
+    wagerGlaci: z.number().int().min(1_000).max(500_000),
+  })
+  .strict();
 
-// ── 2. Războaie 24h & Bounty Board ─────────────────────────────────────
-router.get('/wars', (_req, res) => {
-  const rows = getDb()
-    .prepare("SELECT * FROM wars WHERE status IN ('pending', 'active') ORDER BY declared_at DESC")
-    .all();
-  res.json({ wars: rows });
-});
+const bountiesQuerySchema = z
+  .object({
+    status: z.enum(["open", "claimed", "expired"]).optional().default("open"),
+  })
+  .strict();
 
-router.post('/wars/declare', requireAuth, async (req: AuthRequest, res) => {
-  const schema = z.object({
-    targetName: z.string().trim().regex(MC_USER_RE, 'Username țintă invalid.'),
-    stake: z.number().int().min(0).max(50000).default(0),
-  });
-  const parsed = schema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues[0]?.message || 'Date război invalide.' });
-    return;
-  }
-  if (parsed.data.targetName.toLowerCase() === req.user!.username.toLowerCase()) {
-    res.status(400).json({ error: 'Nu poți declara război împotriva ta.' });
-    return;
-  }
-  try {
-    const warId = await withLock(`account:${req.user!.id}`, () => {
-      const db = getDb();
-      if (parsed.data.stake > 0) {
-        adjustCoins(req.user!.id, -parsed.data.stake, 'war_stake', `Miză război vs ${parsed.data.targetName}`);
+const createBountySchema = z
+  .object({
+    targetUsername: z.string().trim().min(3).max(16),
+    rewardGlaci: z.number().int().min(500).max(10_000_000),
+    reason: z.string().trim().min(1).max(120),
+  })
+  .strict();
+
+const chatQuerySchema = z
+  .object({
+    channel: z.enum(["global", "trade", "clan", "staff"]).optional().default("global"),
+    limit: z.coerce.number().int().min(1).max(100).optional().default(60),
+  })
+  .strict();
+
+const postChatSchema = z
+  .object({
+    channel: z.enum(["global", "trade", "clan", "staff"]),
+    content: z.string().trim().min(1).max(280),
+  })
+  .strict();
+
+const announcementsQuerySchema = z
+  .object({
+    limit: z.coerce.number().int().min(1).max(50).optional().default(20),
+  })
+  .strict();
+
+const leaderboardQuerySchema = z
+  .object({
+    metric: z.enum(["glaci", "level", "reputation", "hunts"]).optional().default("glaci"),
+    limit: z.coerce.number().int().min(1).max(100).optional().default(50),
+  })
+  .strict();
+
+function getClanById(clanId: string): Clan | null {
+  const row = db
+    .prepare(
+      `SELECT c.id, c.name, c.tag, c.description, c.leader_id, u.username AS leader_username,
+              (SELECT COUNT(*) FROM users m WHERE m.clan_id = c.id) AS member_count,
+              c.max_members, c.level, c.treasury_glaci, c.war_wins, c.war_losses, c.rating, c.created_at
+       FROM clans c
+       JOIN users u ON u.id = c.leader_id
+       WHERE c.id = ?`
+    )
+    .get(clanId) as
+    | {
+        id: string;
+        name: string;
+        tag: string;
+        description: string;
+        leader_id: string;
+        leader_username: string;
+        member_count: number;
+        max_members: number;
+        level: number;
+        treasury_glaci: number;
+        war_wins: number;
+        war_losses: number;
+        rating: number;
+        created_at: string;
       }
-      const target = db.prepare('SELECT id FROM accounts WHERE username = ? COLLATE NOCASE').get(parsed.data.targetName) as
-        | { id: number }
-        | undefined;
-      const ins = db
-        .prepare('INSERT INTO wars (challenger_id, challenger_name, target_id, target_name, stake) VALUES (?, ?, ?, ?, ?)')
-        .run(req.user!.id, req.user!.username, target?.id ?? null, parsed.data.targetName, parsed.data.stake);
-      if (target) {
-        notifyUser(target.id, 'war', 'Provocare la Război!', `${req.user!.username} ți-a declarat război (miză ${parsed.data.stake} coins).`);
-      }
-      return Number(ins.lastInsertRowid);
-    });
-    wsHub.broadcast('war_declared', { warId, challenger: req.user!.username, target: parsed.data.targetName, stake: parsed.data.stake });
-    res.status(201).json({ ok: true, warId });
-  } catch (e) {
-    res.status(400).json({ error: (e as Error).message });
-  }
-});
+    | undefined;
 
-router.post('/wars/:id/accept', requireAuth, async (req: AuthRequest, res) => {
-  const warId = Number(req.params.id);
-  try {
-    await withLock(`war:${warId}`, () =>
-      withLock(`account:${req.user!.id}`, () => {
-        const db = getDb();
-        const war = db.prepare("SELECT * FROM wars WHERE id = ? AND status = 'pending'").get(warId) as
-          | { id: number; challenger_id: number; challenger_name: string; target_name: string; stake: number }
-          | undefined;
-        if (!war) throw new Error('Războiul nu mai este în așteptare.');
-        if (war.target_name.toLowerCase() !== req.user!.username.toLowerCase()) {
-          throw new Error('Nu ești ținta acestui război.');
+  if (!row) return null;
+  return {
+    id: row.id,
+    name: row.name,
+    tag: row.tag,
+    description: row.description,
+    leaderId: row.leader_id,
+    leaderUsername: row.leader_username,
+    memberCount: row.member_count,
+    maxMembers: row.max_members,
+    level: row.level,
+    treasuryGlaci: row.treasury_glaci,
+    warWins: row.war_wins,
+    warLosses: row.war_losses,
+    rating: row.rating,
+    createdAt: row.created_at,
+  };
+}
+
+function getWarById(warId: string): War | null {
+  const row = db
+    .prepare(
+      `SELECT w.id, w.attacker_clan_id, a.tag AS attacker_tag, a.name AS attacker_name,
+              w.defender_clan_id, d.tag AS defender_tag, d.name AS defender_name,
+              w.wager_glaci, w.status, w.attacker_score, w.defender_score,
+              w.winner_clan_id, w.starts_at, w.ends_at, w.created_at
+       FROM wars w
+       JOIN clans a ON a.id = w.attacker_clan_id
+       JOIN clans d ON d.id = w.defender_clan_id
+       WHERE w.id = ?`
+    )
+    .get(warId) as
+    | {
+        id: string;
+        attacker_clan_id: string;
+        attacker_tag: string;
+        attacker_name: string;
+        defender_clan_id: string;
+        defender_tag: string;
+        defender_name: string;
+        wager_glaci: number;
+        status: WarStatus;
+        attacker_score: number;
+        defender_score: number;
+        winner_clan_id: string | null;
+        starts_at: string | null;
+        ends_at: string | null;
+        created_at: string;
+      }
+    | undefined;
+
+  if (!row) return null;
+  return {
+    id: row.id,
+    attackerClanId: row.attacker_clan_id,
+    attackerTag: row.attacker_tag,
+    attackerName: row.attacker_name,
+    defenderClanId: row.defender_clan_id,
+    defenderTag: row.defender_tag,
+    defenderName: row.defender_name,
+    wagerGlaci: row.wager_glaci,
+    status: row.status,
+    attackerScore: row.attacker_score,
+    defenderScore: row.defender_score,
+    winnerClanId: row.winner_clan_id,
+    startsAt: row.starts_at,
+    endsAt: row.ends_at,
+    createdAt: row.created_at,
+  };
+}
+
+// --- CLANS ---
+
+router.get(
+  "/api/clans",
+  asyncHandler(async (req, res) => {
+    const query = parseOrThrow(clansQuerySchema, req.query);
+
+    const rows = (
+      query.q && query.q.length > 0
+        ? db
+            .prepare(
+              `SELECT c.id, c.name, c.tag, c.description, c.leader_id, u.username AS leader_username,
+                      (SELECT COUNT(*) FROM users m WHERE m.clan_id = c.id) AS member_count,
+                      c.max_members, c.level, c.treasury_glaci, c.war_wins, c.war_losses, c.rating, c.created_at
+               FROM clans c
+               JOIN users u ON u.id = c.leader_id
+               WHERE LOWER(c.name) LIKE ? OR LOWER(c.tag) LIKE ?
+               ORDER BY c.rating DESC, c.created_at ASC`
+            )
+            .all(`%${query.q.toLowerCase()}%`, `%${query.q.toLowerCase()}%`)
+        : db
+            .prepare(
+              `SELECT c.id, c.name, c.tag, c.description, c.leader_id, u.username AS leader_username,
+                      (SELECT COUNT(*) FROM users m WHERE m.clan_id = c.id) AS member_count,
+                      c.max_members, c.level, c.treasury_glaci, c.war_wins, c.war_losses, c.rating, c.created_at
+               FROM clans c
+               JOIN users u ON u.id = c.leader_id
+               ORDER BY c.rating DESC, c.created_at ASC`
+            )
+            .all()
+    ) as {
+      id: string;
+      name: string;
+      tag: string;
+      description: string;
+      leader_id: string;
+      leader_username: string;
+      member_count: number;
+      max_members: number;
+      level: number;
+      treasury_glaci: number;
+      war_wins: number;
+      war_losses: number;
+      rating: number;
+      created_at: string;
+    }[];
+
+    const clans: Clan[] = rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      tag: r.tag,
+      description: r.description,
+      leaderId: r.leader_id,
+      leaderUsername: r.leader_username,
+      memberCount: r.member_count,
+      maxMembers: r.max_members,
+      level: r.level,
+      treasuryGlaci: r.treasury_glaci,
+      warWins: r.war_wins,
+      warLosses: r.war_losses,
+      rating: r.rating,
+      createdAt: r.created_at,
+    }));
+
+    res.status(200).json({ clans });
+  })
+);
+
+router.post(
+  "/api/clans",
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const body = parseOrThrow(createClanSchema, req.body);
+    const userId = req.auth!.userId;
+
+    const result = await withLock(`account:${userId}`, () =>
+      runInTransaction(() => {
+        const user = db
+          .prepare(`SELECT glaci, clan_id FROM users WHERE id = ?`)
+          .get(userId) as { glaci: number; clan_id: string | null };
+
+        if (user.clan_id) {
+          throw new AppError(409, "CONFLICT", "Ești deja membru într-un clan. Părăsește-l mai întâi.");
         }
-        if (war.stake > 0) {
-          adjustCoins(req.user!.id, -war.stake, 'war_stake', `Acceptat război vs ${war.challenger_name}`);
+        if (user.glaci < CLAN_CREATE_COST) {
+          throw new AppError(
+            409,
+            "INSUFFICIENT_FUNDS",
+            `Ai nevoie de ${CLAN_CREATE_COST} Glaci pentru a fonda un clan.`
+          );
         }
-        const now = Math.floor(Date.now() / 1000);
-        db.prepare("UPDATE wars SET status = 'active', target_id = ?, accepted_at = ?, ends_at = ? WHERE id = ?")
-          .run(req.user!.id, now, now + 86400, war.id);
-        notifyUser(war.challenger_id, 'war', 'Războiul a început!', `${req.user!.username} a acceptat provocarea. 24h de lupte!`);
+
+        const dup = db
+          .prepare(`SELECT id FROM clans WHERE name = ? OR tag = ?`)
+          .get(body.name, body.tag);
+        if (dup) {
+          throw new AppError(409, "CONFLICT", "Există deja un clan cu acest nume sau tag.");
+        }
+
+        const nowIso = new Date().toISOString();
+        const clanId = `cln_${crypto.randomUUID().slice(0, 12)}`;
+        const newPurse = user.glaci - CLAN_CREATE_COST;
+
+        db.prepare(
+          `INSERT INTO clans (id, name, tag, description, leader_id, treasury_glaci, created_at)
+           VALUES (?, ?, ?, ?, ?, 2000, ?)`
+        ).run(clanId, body.name, body.tag, body.description, userId, nowIso);
+
+        db.prepare(`UPDATE users SET glaci = ?, clan_id = ? WHERE id = ?`).run(
+          newPurse,
+          clanId,
+          userId
+        );
+
+        addLedgerEntry({
+          userId,
+          kind: "war",
+          deltaGlaci: -CLAN_CREATE_COST,
+          balanceAfter: newPurse,
+          refId: clanId,
+          note: `Fondare clan [${body.tag}] ${body.name}`,
+          createdAt: nowIso,
+        });
+
+        return { clan: getClanById(clanId)!, purseGlaci: newPurse };
       })
     );
-    wsHub.broadcast('war_started', { warId });
-    res.json({ ok: true });
-  } catch (e) {
-    res.status(400).json({ error: (e as Error).message });
-  }
-});
 
-router.get('/bounties', (_req, res) => {
-  const rows = getDb()
-    .prepare("SELECT * FROM bounties WHERE status = 'active' ORDER BY amount DESC")
-    .all();
-  res.json({ bounties: rows });
-});
+    res.status(201).json(result);
+  })
+);
 
-router.post('/bounties', requireAuth, async (req: AuthRequest, res) => {
-  const schema = z.object({
-    targetName: z.string().trim().regex(MC_USER_RE, 'Username țintă invalid.'),
-    amount: z.number().int().min(100).max(250000),
-  });
-  const parsed = schema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues[0]?.message || 'Date bounty invalide.' });
-    return;
-  }
-  if (parsed.data.targetName.toLowerCase() === req.user!.username.toLowerCase()) {
-    res.status(400).json({ error: 'Nu poți pune bounty pe tine.' });
-    return;
-  }
-  try {
-    const id = await withLock(`account:${req.user!.id}`, () => {
-      adjustCoins(req.user!.id, -parsed.data.amount, 'bounty_place', `Bounty pe ${parsed.data.targetName}`);
-      const ins = getDb()
-        .prepare('INSERT INTO bounties (placer_id, placer_name, target_name, amount) VALUES (?, ?, ?, ?)')
-        .run(req.user!.id, req.user!.username, parsed.data.targetName, parsed.data.amount);
-      return Number(ins.lastInsertRowid);
-    });
-    wsHub.broadcast('bounty_placed', { id, target: parsed.data.targetName, amount: parsed.data.amount, placer: req.user!.username });
-    res.status(201).json({ ok: true, id });
-  } catch (e) {
-    res.status(400).json({ error: (e as Error).message });
-  }
-});
+router.post(
+  "/api/clans/:id/join",
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    parseOrThrow(emptyBodySchema, req.body ?? {});
+    const clanId = String(req.params.id ?? "").trim();
+    const userId = req.auth!.userId;
 
-// ── 3. Live Chat (Web / iPhone ↔ Minecraft) ────────────────────────────
-router.get('/chat', (req, res) => {
-  const channel = typeof req.query.channel === 'string' ? req.query.channel : 'global';
-  const rows = getDb()
-    .prepare('SELECT * FROM chat_messages WHERE channel = ? ORDER BY id DESC LIMIT 50')
-    .all(channel)
-    .reverse();
-  res.json({ messages: rows });
-});
+    const clan = await withLocks([`account:${userId}`, `clan:${clanId}`], () =>
+      runInTransaction(() => {
+        const user = db.prepare(`SELECT clan_id FROM users WHERE id = ?`).get(userId) as {
+          clan_id: string | null;
+        };
+        if (user.clan_id) {
+          throw new AppError(409, "CONFLICT", "Ești deja într-un clan.");
+        }
 
-router.post('/chat', requireAuth, (req: AuthRequest, res) => {
-  const schema = z.object({
-    channel: z.enum(['global', 'clan']).default('global'),
-    message: z.string().trim().min(1).max(240),
-    source: z.enum(['web', 'ios']).default('web'),
-  });
-  const parsed = schema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: 'Mesaj invalid.' });
-    return;
-  }
-  const clean = sanitizeMcArg(parsed.data.message, 240);
-  const ins = getDb()
-    .prepare('INSERT INTO chat_messages (channel, sender_name, sender_role, source, message) VALUES (?, ?, ?, ?, ?)')
-    .run(parsed.data.channel, req.user!.username, req.user!.role, parsed.data.source, clean);
+        const target = getClanById(clanId);
+        if (!target) {
+          throw new AppError(404, "NOT_FOUND", "Clanul nu a fost găsit.");
+        }
+        if (target.memberCount >= target.maxMembers) {
+          throw new AppError(409, "CONFLICT", "Clanul a atins numărul maxim de membri.");
+        }
 
-  const msgObj = {
-    id: Number(ins.lastInsertRowid),
-    channel: parsed.data.channel,
-    sender_name: req.user!.username,
-    sender_role: req.user!.role,
-    source: parsed.data.source,
-    message: clean,
-    created_at: Math.floor(Date.now() / 1000),
-  };
-  wsHub.broadcast('chat_message', msgObj);
-  if (parsed.data.channel === 'global') {
-    const tag = parsed.data.source === 'ios' ? '&b[iPhone]' : '&9[Web]';
-    rcon.sendSafe(`broadcast ${tag} &f${req.user!.username}&8: &7${clean}`).catch(() => {});
-  }
-  res.status(201).json({ ok: true, message: msgObj });
-});
+        db.prepare(`UPDATE users SET clan_id = ? WHERE id = ?`).run(clanId, userId);
+        return getClanById(clanId)!;
+      })
+    );
 
-// ── 4. Announcements & Leaderboard ─────────────────────────────────────
-router.get('/announcements', (_req, res) => {
-  const rows = getDb().prepare('SELECT * FROM announcements ORDER BY pinned DESC, created_at DESC LIMIT 25').all();
-  res.json({ announcements: rows });
-});
+    res.status(200).json({ clan });
+  })
+);
 
-router.get('/leaderboard', (req, res) => {
-  const by = typeof req.query.by === 'string' ? req.query.by : 'networth';
-  const orderSql =
-    by === 'power'
-      ? 'legend_xp DESC'
-      : by === 'playtime'
-        ? 'playtime_minutes DESC'
-        : by === 'kills'
-          ? 'kills DESC'
-          : '(coins + bank_balance) DESC';
+router.post(
+  "/api/clans/leave",
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    parseOrThrow(emptyBodySchema, req.body ?? {});
+    const userId = req.auth!.userId;
 
-  const rows = getDb()
-    .prepare(
-      `SELECT id, uuid, username, title, role, coins, bank_balance,
-              (coins + bank_balance) as total_wealth,
-              legend_xp, playtime_minutes, kills, online
-       FROM accounts ORDER BY ${orderSql} LIMIT 25`
-    )
-    .all();
-  res.json({ leaderboard: rows });
-});
+    const peek = db.prepare(`SELECT clan_id FROM users WHERE id = ?`).get(userId) as {
+      clan_id: string | null;
+    };
+    if (!peek.clan_id) {
+      throw new AppError(409, "CONFLICT", "Nu faci parte din niciun clan.");
+    }
+
+    const clanId = peek.clan_id;
+    await withLocks([`account:${userId}`, `clan:${clanId}`], () =>
+      runInTransaction(() => {
+        const clan = db
+          .prepare(`SELECT id, leader_id FROM clans WHERE id = ?`)
+          .get(clanId) as { id: string; leader_id: string } | undefined;
+
+        db.prepare(`UPDATE users SET clan_id = NULL WHERE id = ?`).run(userId);
+
+        if (clan && clan.leader_id === userId) {
+          const otherMember = db
+            .prepare(`SELECT id FROM users WHERE clan_id = ? ORDER BY created_at ASC LIMIT 1`)
+            .get(clanId) as { id: string } | undefined;
+
+          if (otherMember) {
+            db.prepare(`UPDATE clans SET leader_id = ? WHERE id = ?`).run(otherMember.id, clanId);
+          } else {
+            const activeWar = db
+              .prepare(
+                `SELECT id FROM wars WHERE (challenger_clan_id = ? OR defender_clan_id = ?) AND status IN ('pending', 'active') LIMIT 1`
+              )
+              .get(clanId, clanId);
+            if (activeWar) {
+              throw new AppError(409, "CONFLICT", "Nu poți dizolva clanul cât timp există un război activ sau în așteptare.");
+            }
+            db.prepare(`DELETE FROM clans WHERE id = ?`).run(clanId);
+          }
+        }
+      })
+    );
+
+    res.status(200).json({ ok: true });
+  })
+);
+
+// --- CLAN WARS ---
+
+router.get(
+  "/api/wars",
+  asyncHandler(async (req, res) => {
+    const query = parseOrThrow(warsQuerySchema, req.query);
+
+    const rows = (
+      query.status && query.status.length > 0
+        ? db
+            .prepare(
+              `SELECT w.id, w.attacker_clan_id, a.tag AS attacker_tag, a.name AS attacker_name,
+                      w.defender_clan_id, d.tag AS defender_tag, d.name AS defender_name,
+                      w.wager_glaci, w.status, w.attacker_score, w.defender_score,
+                      w.winner_clan_id, w.starts_at, w.ends_at, w.created_at
+               FROM wars w
+               JOIN clans a ON a.id = w.attacker_clan_id
+               JOIN clans d ON d.id = w.defender_clan_id
+               WHERE w.status = ?
+               ORDER BY w.created_at DESC`
+            )
+            .all(query.status)
+        : db
+            .prepare(
+              `SELECT w.id, w.attacker_clan_id, a.tag AS attacker_tag, a.name AS attacker_name,
+                      w.defender_clan_id, d.tag AS defender_tag, d.name AS defender_name,
+                      w.wager_glaci, w.status, w.attacker_score, w.defender_score,
+                      w.winner_clan_id, w.starts_at, w.ends_at, w.created_at
+               FROM wars w
+               JOIN clans a ON a.id = w.attacker_clan_id
+               JOIN clans d ON d.id = w.defender_clan_id
+               ORDER BY w.created_at DESC`
+            )
+            .all()
+    ) as {
+      id: string;
+      attacker_clan_id: string;
+      attacker_tag: string;
+      attacker_name: string;
+      defender_clan_id: string;
+      defender_tag: string;
+      defender_name: string;
+      wager_glaci: number;
+      status: WarStatus;
+      attacker_score: number;
+      defender_score: number;
+      winner_clan_id: string | null;
+      starts_at: string | null;
+      ends_at: string | null;
+      created_at: string;
+    }[];
+
+    const wars: War[] = rows.map((r) => ({
+      id: r.id,
+      attackerClanId: r.attacker_clan_id,
+      attackerTag: r.attacker_tag,
+      attackerName: r.attacker_name,
+      defenderClanId: r.defender_clan_id,
+      defenderTag: r.defender_tag,
+      defenderName: r.defender_name,
+      wagerGlaci: r.wager_glaci,
+      status: r.status,
+      attackerScore: r.attacker_score,
+      defenderScore: r.defender_score,
+      winnerClanId: r.winner_clan_id,
+      startsAt: r.starts_at,
+      endsAt: r.ends_at,
+      createdAt: r.created_at,
+    }));
+
+    res.status(200).json({ wars });
+  })
+);
+
+router.post(
+  "/api/wars/declare",
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const body = parseOrThrow(declareWarSchema, req.body);
+    const userId = req.auth!.userId;
+
+    const user = db.prepare(`SELECT clan_id FROM users WHERE id = ?`).get(userId) as {
+      clan_id: string | null;
+    };
+    if (!user.clan_id) {
+      throw new AppError(403, "FORBIDDEN", "Trebuie să fii liderul unui clan pentru a declara război.");
+    }
+    const attackerClanId = user.clan_id;
+    if (attackerClanId === body.defenderClanId) {
+      throw new AppError(409, "CONFLICT", "Nu poți declara război propriului clan.");
+    }
+
+    const war = await withLocks([`clan:${attackerClanId}`, `clan:${body.defenderClanId}`], () =>
+      runInTransaction(() => {
+        const attacker = db
+          .prepare(`SELECT id, leader_id, treasury_glaci, name FROM clans WHERE id = ?`)
+          .get(attackerClanId) as
+          | { id: string; leader_id: string; treasury_glaci: number; name: string }
+          | undefined;
+
+        if (!attacker || attacker.leader_id !== userId) {
+          throw new AppError(403, "FORBIDDEN", "Doar liderul clanului poate declara război.");
+        }
+
+        const defender = db
+          .prepare(`SELECT id, leader_id, name FROM clans WHERE id = ?`)
+          .get(body.defenderClanId) as
+          | { id: string; leader_id: string; name: string }
+          | undefined;
+
+        if (!defender) {
+          throw new AppError(404, "NOT_FOUND", "Clanul țintă nu a fost găsit.");
+        }
+
+        if (attacker.treasury_glaci < body.wagerGlaci) {
+          throw new AppError(
+            409,
+            "INSUFFICIENT_FUNDS",
+            "Trezoreria clanului nu are suficienți Glaci pentru miza războiului."
+          );
+        }
+
+        const nowIso = new Date().toISOString();
+        const warId = `war_${crypto.randomUUID().slice(0, 12)}`;
+
+        db.prepare(`UPDATE clans SET treasury_glaci = treasury_glaci - ? WHERE id = ?`).run(
+          body.wagerGlaci,
+          attackerClanId
+        );
+
+        db.prepare(
+          `INSERT INTO wars (id, attacker_clan_id, defender_clan_id, wager_glaci, status, created_at)
+           VALUES (?, ?, ?, ?, 'pending', ?)`
+        ).run(warId, attackerClanId, body.defenderClanId, body.wagerGlaci, nowIso);
+
+        createNotification(
+          defender.leader_id,
+          "war_declared",
+          "Declarație de Război!",
+          `Clanul ${attacker.name} a provocat ${defender.name} pentru o miză de ${body.wagerGlaci} Glaci.`
+        );
+
+        return getWarById(warId)!;
+      })
+    );
+
+    res.status(201).json({ war });
+  })
+);
+
+router.post(
+  "/api/wars/:id/accept",
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    parseOrThrow(emptyBodySchema, req.body ?? {});
+    const warId = String(req.params.id ?? "").trim();
+    const userId = req.auth!.userId;
+
+    const peek = db
+      .prepare(`SELECT id, attacker_clan_id, defender_clan_id FROM wars WHERE id = ?`)
+      .get(warId) as
+      | { id: string; attacker_clan_id: string; defender_clan_id: string }
+      | undefined;
+
+    if (!peek) {
+      throw new AppError(404, "NOT_FOUND", "Războiul nu a fost găsit.");
+    }
+
+    const war = await withLocks(
+      [`clan:${peek.attacker_clan_id}`, `clan:${peek.defender_clan_id}`],
+      () =>
+        runInTransaction(() => {
+          const w = db
+            .prepare(
+              `SELECT id, attacker_clan_id, defender_clan_id, wager_glaci, status FROM wars WHERE id = ?`
+            )
+            .get(warId) as
+            | {
+                id: string;
+                attacker_clan_id: string;
+                defender_clan_id: string;
+                wager_glaci: number;
+                status: WarStatus;
+              }
+            | undefined;
+
+          if (!w || w.status !== "pending") {
+            throw new AppError(409, "CONFLICT", "Această provocare nu mai poate fi acceptată.");
+          }
+
+          const defender = db
+            .prepare(`SELECT id, leader_id, treasury_glaci FROM clans WHERE id = ?`)
+            .get(w.defender_clan_id) as
+            | { id: string; leader_id: string; treasury_glaci: number }
+            | undefined;
+
+          if (!defender || defender.leader_id !== userId) {
+            throw new AppError(403, "FORBIDDEN", "Doar liderul clanului provocat poate accepta războiul.");
+          }
+          if (defender.treasury_glaci < w.wager_glaci) {
+            throw new AppError(
+              409,
+              "INSUFFICIENT_FUNDS",
+              "Trezoreria clanului nu are suficienți Glaci pentru a egala miza."
+            );
+          }
+
+          const now = Date.now();
+          const startsAt = new Date(now).toISOString();
+          const endsAt = new Date(now + 24 * 3600 * 1000).toISOString();
+
+          db.prepare(`UPDATE clans SET treasury_glaci = treasury_glaci - ? WHERE id = ?`).run(
+            w.wager_glaci,
+            w.defender_clan_id
+          );
+          db.prepare(
+            `UPDATE wars SET status = 'active', starts_at = ?, ends_at = ? WHERE id = ?`
+          ).run(startsAt, endsAt, warId);
+
+          return getWarById(warId)!;
+        })
+    );
+
+    res.status(200).json({ war });
+  })
+);
+
+// --- BOUNTIES (Recompense) ---
+
+router.get(
+  "/api/bounties",
+  asyncHandler(async (req, res) => {
+    const query = parseOrThrow(bountiesQuerySchema, req.query);
+    const nowIso = new Date().toISOString();
+    db.prepare(`UPDATE bounties SET status = 'expired' WHERE status = 'open' AND expires_at <= ?`).run(
+      nowIso
+    );
+
+    const rows = db
+      .prepare(
+        `SELECT b.id, b.creator_id, u.username AS creator_username, b.target_username,
+                b.reward_glaci, b.reason, b.status, b.claimed_by_username, b.expires_at, b.created_at
+         FROM bounties b
+         JOIN users u ON u.id = b.creator_id
+         WHERE b.status = ?
+         ORDER BY b.reward_glaci DESC, b.created_at DESC`
+      )
+      .all(query.status) as {
+      id: string;
+      creator_id: string;
+      creator_username: string;
+      target_username: string;
+      reward_glaci: number;
+      reason: string;
+      status: "open" | "claimed" | "expired";
+      claimed_by_username: string | null;
+      expires_at: string;
+      created_at: string;
+    }[];
+
+    const bounties: Bounty[] = rows.map((r) => ({
+      id: r.id,
+      creatorId: r.creator_id,
+      creatorUsername: r.creator_username,
+      targetUsername: r.target_username,
+      rewardGlaci: r.reward_glaci,
+      reason: r.reason,
+      status: r.status,
+      claimedByUsername: r.claimed_by_username,
+      expiresAt: r.expires_at,
+      createdAt: r.created_at,
+    }));
+
+    res.status(200).json({ bounties });
+  })
+);
+
+router.post(
+  "/api/bounties",
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const body = parseOrThrow(createBountySchema, req.body);
+    const creatorId = req.auth!.userId;
+    const creatorUsername = req.auth!.username;
+
+    if (body.targetUsername.toLowerCase() === creatorUsername.toLowerCase()) {
+      throw new AppError(409, "CONFLICT", "Nu poți pune o recompensă pe propriul cap.");
+    }
+
+    const result = await withLock(`account:${creatorId}`, () =>
+      runInTransaction(() => {
+        const target = db
+          .prepare(`SELECT id, username FROM users WHERE username = ?`)
+          .get(body.targetUsername) as { id: string; username: string } | undefined;
+
+        if (!target) {
+          throw new AppError(404, "NOT_FOUND", "Jucătorul țintă nu a fost găsit.");
+        }
+
+        const creator = db.prepare(`SELECT glaci FROM users WHERE id = ?`).get(creatorId) as {
+          glaci: number;
+        };
+        if (creator.glaci < body.rewardGlaci) {
+          throw new AppError(409, "INSUFFICIENT_FUNDS", "Nu ai suficienți Glaci pentru recompensă.");
+        }
+
+        const now = Date.now();
+        const nowIso = new Date(now).toISOString();
+        const expiresAt = new Date(now + 72 * 3600 * 1000).toISOString();
+        const bountyId = `bnt_${crypto.randomUUID().slice(0, 12)}`;
+        const newPurse = creator.glaci - body.rewardGlaci;
+
+        db.prepare(`UPDATE users SET glaci = ? WHERE id = ?`).run(newPurse, creatorId);
+        db.prepare(
+          `INSERT INTO bounties (
+            id, creator_id, target_username, reward_glaci, reason, status, expires_at, created_at
+          ) VALUES (?, ?, ?, ?, ?, 'open', ?, ?)`
+        ).run(bountyId, creatorId, target.username, body.rewardGlaci, body.reason, expiresAt, nowIso);
+
+        addLedgerEntry({
+          userId: creatorId,
+          kind: "bounty",
+          deltaGlaci: -body.rewardGlaci,
+          balanceAfter: newPurse,
+          refId: bountyId,
+          note: `Recompensă plasată pe ${target.username}`,
+          createdAt: nowIso,
+        });
+
+        createNotification(
+          target.id,
+          "bounty_placed",
+          "Recompensă pe capul tău!",
+          `${creatorUsername} a plasat o recompensă de ${body.rewardGlaci} Glaci: "${body.reason}".`
+        );
+
+        const bounty: Bounty = {
+          id: bountyId,
+          creatorId,
+          creatorUsername,
+          targetUsername: target.username,
+          rewardGlaci: body.rewardGlaci,
+          reason: body.reason,
+          status: "open",
+          claimedByUsername: null,
+          expiresAt,
+          createdAt: nowIso,
+        };
+
+        return { bounty, purseGlaci: newPurse };
+      })
+    );
+
+    res.status(201).json(result);
+  })
+);
+
+// --- CHAT ---
+
+router.get(
+  "/api/chat",
+  optionalAuth,
+  asyncHandler(async (req, res) => {
+    const query = parseOrThrow(chatQuerySchema, req.query);
+    const auth = req.auth;
+
+    if (query.channel === "staff") {
+      if (!auth) throw new AppError(401, "UNAUTHORIZED", "Autentificarea este necesară.");
+      if (ROLE_RANK[auth.role] < ROLE_RANK.helper) {
+        throw new AppError(403, "FORBIDDEN", "Canalul staff este rezervat echipei.");
+      }
+    }
+
+    if (query.channel === "clan") {
+      if (!auth) throw new AppError(401, "UNAUTHORIZED", "Autentificarea este necesară.");
+      if (!auth.clanId) {
+        res.status(200).json({ messages: [] });
+        return;
+      }
+    }
+
+    const rows = (
+      query.channel === "clan"
+        ? db
+            .prepare(
+              `SELECT m.id, m.channel, m.sender_id, u.username AS sender_username,
+                      u.role AS sender_role, c.tag AS clan_tag, m.content, m.created_at
+               FROM chat_messages m
+               JOIN users u ON u.id = m.sender_id
+               LEFT JOIN clans c ON c.id = u.clan_id
+               WHERE m.channel = 'clan' AND m.clan_id = ?
+               ORDER BY m.created_at DESC
+               LIMIT ?`
+            )
+            .all(auth!.clanId, query.limit)
+        : db
+            .prepare(
+              `SELECT m.id, m.channel, m.sender_id, u.username AS sender_username,
+                      u.role AS sender_role, c.tag AS clan_tag, m.content, m.created_at
+               FROM chat_messages m
+               JOIN users u ON u.id = m.sender_id
+               LEFT JOIN clans c ON c.id = u.clan_id
+               WHERE m.channel = ?
+               ORDER BY m.created_at DESC
+               LIMIT ?`
+            )
+            .all(query.channel, query.limit)
+    ) as {
+      id: string;
+      channel: ChatChannel;
+      sender_id: string;
+      sender_username: string;
+      sender_role: Role;
+      clan_tag: string | null;
+      content: string;
+      created_at: string;
+    }[];
+
+    rows.reverse();
+    const messages: ChatMessage[] = rows.map((r) => ({
+      id: r.id,
+      channel: r.channel,
+      senderId: r.sender_id,
+      senderUsername: r.sender_username,
+      senderRole: r.sender_role,
+      clanTag: r.clan_tag,
+      content: r.content,
+      createdAt: r.created_at,
+    }));
+
+    res.status(200).json({ messages });
+  })
+);
+
+router.post(
+  "/api/chat",
+  requireAuth,
+  chatRateLimiter,
+  asyncHandler(async (req, res) => {
+    const body = parseOrThrow(postChatSchema, req.body);
+    const auth = req.auth!;
+
+    if (body.channel === "staff" && ROLE_RANK[auth.role] < ROLE_RANK.helper) {
+      throw new AppError(403, "FORBIDDEN", "Nu ai permisiunea de a scrie pe canalul staff.");
+    }
+
+    const userRow = db
+      .prepare(
+        `SELECT u.muted_until, u.clan_id, c.tag AS clan_tag
+         FROM users u
+         LEFT JOIN clans c ON c.id = u.clan_id
+         WHERE u.id = ?`
+      )
+      .get(auth.userId) as
+      | { muted_until: string | null; clan_id: string | null; clan_tag: string | null }
+      | undefined;
+
+    if (userRow?.muted_until && Date.parse(userRow.muted_until) > Date.now()) {
+      throw new AppError(
+        403,
+        "FORBIDDEN",
+        `Ești pe mute până la ${userRow.muted_until}.`
+      );
+    }
+
+    if (body.channel === "clan" && !userRow?.clan_id) {
+      throw new AppError(409, "CONFLICT", "Trebuie să faci parte dintr-un clan pentru chat-ul de clan.");
+    }
+
+    const msgId = `msg_${crypto.randomUUID().slice(0, 12)}`;
+    const nowIso = new Date().toISOString();
+    const clanIdForRow = body.channel === "clan" ? userRow!.clan_id : null;
+
+    db.prepare(
+      `INSERT INTO chat_messages (id, channel, clan_id, sender_id, content, created_at)
+       VALUES (?, ?, ?, ?, ?, ?)`
+    ).run(msgId, body.channel, clanIdForRow, auth.userId, body.content, nowIso);
+
+    const message: ChatMessage = {
+      id: msgId,
+      channel: body.channel,
+      senderId: auth.userId,
+      senderUsername: auth.username,
+      senderRole: auth.role,
+      clanTag: userRow?.clan_tag ?? null,
+      content: body.content,
+      createdAt: nowIso,
+    };
+
+    wsHub.broadcastChatMessage(message, clanIdForRow);
+
+    res.status(201).json({ message });
+  })
+);
+
+// --- ANNOUNCEMENTS ---
+
+router.get(
+  "/api/announcements",
+  asyncHandler(async (req, res) => {
+    const query = parseOrThrow(announcementsQuerySchema, req.query);
+    const rows = db
+      .prepare(
+        `SELECT id, title, body, severity, pinned, author_username, created_at
+         FROM announcements
+         ORDER BY pinned DESC, created_at DESC
+         LIMIT ?`
+      )
+      .all(query.limit) as {
+      id: string;
+      title: string;
+      body: string;
+      severity: "info" | "warning" | "event";
+      pinned: number;
+      author_username: string;
+      created_at: string;
+    }[];
+
+    const announcements: Announcement[] = rows.map((r) => ({
+      id: r.id,
+      title: r.title,
+      body: r.body,
+      severity: r.severity,
+      pinned: r.pinned === 1,
+      authorUsername: r.author_username,
+      createdAt: r.created_at,
+    }));
+
+    res.status(200).json({ announcements });
+  })
+);
+
+// --- LEADERBOARD ---
+
+router.get(
+  "/api/leaderboard",
+  asyncHandler(async (req, res) => {
+    const query = parseOrThrow(leaderboardQuerySchema, req.query);
+
+    let sql: string;
+    if (query.metric === "level") {
+      sql = `SELECT u.username, u.display_name, u.role, c.tag AS clan_tag, u.level AS metric_value, u.level
+             FROM users u
+             LEFT JOIN clans c ON c.id = u.clan_id
+             ORDER BY u.level DESC, u.xp DESC
+             LIMIT ?`;
+    } else if (query.metric === "reputation") {
+      sql = `SELECT u.username, u.display_name, u.role, c.tag AS clan_tag, u.reputation AS metric_value, u.level
+             FROM users u
+             LEFT JOIN clans c ON c.id = u.clan_id
+             ORDER BY u.reputation DESC, u.level DESC
+             LIMIT ?`;
+    } else if (query.metric === "hunts") {
+      sql = `SELECT u.username, u.display_name, u.role, c.tag AS clan_tag,
+                    (SELECT COUNT(*) FROM hunt_runs h WHERE h.user_id = u.id AND h.outcome = 'victory') AS metric_value,
+                    u.level
+             FROM users u
+             LEFT JOIN clans c ON c.id = u.clan_id
+             ORDER BY metric_value DESC, u.level DESC
+             LIMIT ?`;
+    } else {
+      sql = `SELECT u.username, u.display_name, u.role, c.tag AS clan_tag,
+                    (u.glaci + COALESCE(b.balance, 0)) AS metric_value, u.level
+             FROM users u
+             LEFT JOIN clans c ON c.id = u.clan_id
+             LEFT JOIN bank_accounts b ON b.user_id = u.id
+             ORDER BY metric_value DESC, u.level DESC
+             LIMIT ?`;
+    }
+
+    const rows = db.prepare(sql).all(query.limit) as {
+      username: string;
+      display_name: string;
+      role: Role;
+      clan_tag: string | null;
+      metric_value: number;
+      level: number;
+    }[];
+
+    const entries: LeaderboardEntry[] = rows.map((r, index) => ({
+      rank: index + 1,
+      username: r.username,
+      displayName: r.display_name,
+      role: r.role,
+      clanTag: r.clan_tag,
+      metricValue: r.metric_value,
+      level: r.level,
+    }));
+
+    res.status(200).json({ metric: query.metric, entries });
+  })
+);
 
 export default router;

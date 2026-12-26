@@ -3,36 +3,70 @@
 @tailwind utilities;
 
 @layer base {
+  html,
   body {
     background-color: #020810;
-    background-image:
-      radial-gradient(ellipse 80% 50% at 15% 0%, rgba(100, 223, 223, 0.12), transparent 60%),
-      radial-gradient(ellipse 60% 45% at 88% 15%, rgba(78, 168, 222, 0.12), transparent 55%),
-      radial-gradient(ellipse 70% 50% at 50% 100%, rgba(217, 70, 239, 0.08), transparent 60%);
+    color: #f1f5f9;
     min-height: 100vh;
-    font-family: 'Inter', system-ui, sans-serif;
+  }
+
+  body {
+    background-image:
+      radial-gradient(ellipse 80% 50% at 15% -10%, rgba(100, 223, 223, 0.14), transparent 60%),
+      radial-gradient(ellipse 65% 45% at 85% 0%, rgba(129, 140, 248, 0.12), transparent 55%),
+      radial-gradient(ellipse 60% 40% at 50% 100%, rgba(100, 255, 218, 0.06), transparent 60%);
+    background-attachment: fixed;
   }
 }
 
-.ice-card {
-  background: rgba(7, 20, 38, 0.78);
-  border: 1px solid rgba(100, 223, 223, 0.16);
-  backdrop-filter: blur(12px);
-  border-radius: 16px;
+@layer components {
+  .glass-card {
+    @apply bg-[#071426]/80 backdrop-blur-xl border border-[#64DFDF]/20 rounded-2xl shadow-aurora;
+  }
+
+  .glass-panel {
+    @apply bg-[#071426]/65 backdrop-blur-lg border border-sky-400/15 rounded-xl;
+  }
+
+  .btn-aurora {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#64DFDF] to-[#64FFDA] px-4 py-2 text-sm font-semibold text-[#020810] transition hover:brightness-110 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed;
+  }
+
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-[#64DFDF]/25 bg-[#071426]/80 px-3.5 py-2 text-sm font-medium text-[#F1F5F9] transition hover:border-[#64DFDF]/60 hover:bg-[#0B1D36] active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed;
+  }
+
+  .btn-gold {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#FFD580] to-amber-400 px-4 py-2 text-sm font-semibold text-[#020810] transition hover:brightness-110 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed;
+  }
+
+  .btn-danger {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-[#FF5E7E]/40 bg-[#FF5E7E]/15 px-3.5 py-2 text-sm font-semibold text-[#FF5E7E] transition hover:bg-[#FF5E7E]/25 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed;
+  }
+
+  .input-aurora {
+    @apply w-full rounded-xl border border-[#64DFDF]/20 bg-[#020810]/70 px-3.5 py-2.5 text-sm text-[#F1F5F9] placeholder-[#94A3B8]/70 outline-none transition focus:border-[#64DFDF] focus:ring-2 focus:ring-[#64DFDF]/20;
+  }
+
+  .num {
+    @apply font-mono tabular-nums;
+  }
 }
 
-.ice-btn {
-  @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition active:scale-[0.98];
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
 }
 
-.ice-btn-primary {
-  @apply ice-btn bg-[#64DFDF] text-[#020810] hover:bg-[#7ff0f0];
+::-webkit-scrollbar-track {
+  background: #020810;
 }
 
-.ice-btn-ghost {
-  @apply ice-btn border border-cyan-400/20 bg-white/5 text-slate-100 hover:bg-white/10;
+::-webkit-scrollbar-thumb {
+  background: rgba(100, 223, 223, 0.24);
+  border-radius: 9999px;
 }
 
-.ice-input {
-  @apply w-full rounded-xl border border-cyan-400/20 bg-[#040d1a] px-3.5 py-2.5 text-sm text-white placeholder-slate-500 outline-none focus:border-[#64DFDF];
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 223, 223, 0.45);
 }

@@ -1,68 +1,75 @@
-import fs from 'fs';
-import path from 'path';
-import express, { Request, Response, NextFunction } from 'express';
-import cors from 'cors';
-import helmet from 'helmet';
-import cookieParser from 'cookie-parser';
-import { env } from './config/env';
-import { rcon } from './services/rcon';
-import authRoutes from './modules/auth.routes';
-import marketRoutes from './modules/market.routes';
-import rpgRoutes from './modules/rpg.routes';
-import communityRoutes from './modules/community.routes';
-import adminRoutes from './modules/admin.routes';
-import bridgeRoutes from './modules/bridge.routes';
+import cookieParser from "cookie-parser";
+import cors from "cors";
+import express, { type Express } from "express";
+import helmet from "helmet";
+import { env } from "./config/env.js";
+import { createRateLimiter } from "./middleware/auth.js";
+import { AppError, errorHandler, notFoundHandler } from "./middleware/errors.js";
+import adminRoutes from "./modules/admin.routes.js";
+import authRoutes from "./modules/auth.routes.js";
+import bridgeRoutes from "./modules/bridge.routes.js";
+import communityRoutes from "./modules/community.routes.js";
+import marketRoutes from "./modules/market.routes.js";
+import rpgRoutes from "./modules/rpg.routes.js";
 
-export function createApp() {
+export function createApp(): Express {
   const app = express();
 
-  app.use(helmet({ contentSecurityPolicy: false }));
+  app.set("trust proxy", 1);
+
   app.use(
-    cors({
-      origin: env.corsOrigin === '*' ? true : env.corsOrigin.split(','),
-      credentials: true,
+    helmet({
+      crossOriginResourcePolicy: { policy: "cross-origin" },
     })
   );
-  app.use(express.json({ limit: '150kb' }));
+
+  app.use(
+    cors({
+      origin(origin, callback) {
+        // Allow non-browser clients (iOS app, Minecraft Skript bridge, health checks)
+        if (!origin) {
+          callback(null, true);
+          return;
+        }
+        if (env.corsOrigins.includes(origin) || env.corsOrigins.includes("*")) {
+          callback(null, true);
+          return;
+        }
+        callback(new AppError(403, "FORBIDDEN", "Originea CORS nu este permisă."));
+      },
+      credentials: true,
+      methods: ["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
+      allowedHeaders: ["Content-Type", "Authorization", "X-Bridge-Secret"],
+    })
+  );
+
   app.use(cookieParser());
+  app.use(express.json({ limit: "64kb" }));
 
-  // Health & Live Status
-  app.get('/api/health', (_req, res) => {
-    res.json({
+  const globalRateLimiter = createRateLimiter({
+    windowMs: 60_000,
+    max: 240,
+    keyPrefix: "global",
+  });
+  app.use(globalRateLimiter);
+
+  app.get("/api/health", (_req, res) => {
+    res.status(200).json({
       ok: true,
-      service: 'icelegends-api',
-      version: '3.0.0',
-      rconConnected: rcon.isConnected(),
-      ts: Date.now(),
+      version: "4.0.0",
+      ts: new Date().toISOString(),
     });
   });
 
-  // Modular API routes
-  app.use('/api', authRoutes);
-  app.use('/api', marketRoutes);
-  app.use('/api', rpgRoutes);
-  app.use('/api', communityRoutes);
-  app.use('/api', adminRoutes);
-  app.use('/api', bridgeRoutes);
+  app.use(authRoutes);
+  app.use(marketRoutes);
+  app.use(rpgRoutes);
+  app.use(communityRoutes);
+  app.use(adminRoutes);
+  app.use(bridgeRoutes);
 
-  // Serve built React Web Panel if present
-  const webDist = path.resolve(env.webDistPath);
-  if (fs.existsSync(webDist)) {
-    app.use(express.static(webDist));
-    app.get('*', (req, res, next) => {
-      if (req.path.startsWith('/api/') || req.path.startsWith('/ws/')) {
-        next();
-        return;
-      }
-      res.sendFile(path.join(webDist, 'index.html'));
-    });
-  }
-
-  // Centralized error handler
-  app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
-    console.error('[api] Unhandled error:', err);
-    res.status(500).json({ error: 'Eroare internă de server.' });
-  });
+  app.use(notFoundHandler);
+  app.use(errorHandler);
 
   return app;
 }

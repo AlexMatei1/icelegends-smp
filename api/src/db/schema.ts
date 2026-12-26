@@ -1,359 +1,343 @@
-import { SqliteDb } from './database';
+import { db } from "./database.js";
 
-export function applySchema(db: SqliteDb): void {
+export function initSchema(): void {
   db.exec(`
-    -- ── Accounts, Sessions & Notifications ─────────────────────────────
-    CREATE TABLE IF NOT EXISTS accounts (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      uuid TEXT UNIQUE NOT NULL,
-      username TEXT UNIQUE NOT NULL COLLATE NOCASE,
+    CREATE TABLE IF NOT EXISTS clans (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      tag TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      description TEXT NOT NULL DEFAULT '',
+      leader_id TEXT NOT NULL,
+      max_members INTEGER NOT NULL DEFAULT 15,
+      level INTEGER NOT NULL DEFAULT 1,
+      treasury_glaci INTEGER NOT NULL DEFAULT 0 CHECK (treasury_glaci >= 0),
+      war_wins INTEGER NOT NULL DEFAULT 0,
+      war_losses INTEGER NOT NULL DEFAULT 0,
+      rating INTEGER NOT NULL DEFAULT 1000,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS users (
+      id TEXT PRIMARY KEY,
+      username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      email TEXT NOT NULL UNIQUE COLLATE NOCASE,
       password_hash TEXT NOT NULL,
-      role TEXT NOT NULL DEFAULT 'player', -- player | helper | moderator | admin | owner
-      title TEXT NOT NULL DEFAULT 'Călător al Nordului',
+      display_name TEXT NOT NULL,
+      role TEXT NOT NULL DEFAULT 'player',
+      mc_uuid TEXT UNIQUE,
+      avatar_url TEXT,
       bio TEXT NOT NULL DEFAULT '',
-      discord_handle TEXT NOT NULL DEFAULT '',
+      title TEXT NOT NULL DEFAULT 'Explorator Boreal',
+      level INTEGER NOT NULL DEFAULT 1,
+      xp INTEGER NOT NULL DEFAULT 0,
+      glaci INTEGER NOT NULL DEFAULT 2500 CHECK (glaci >= 0),
+      shards INTEGER NOT NULL DEFAULT 25 CHECK (shards >= 0),
       reputation INTEGER NOT NULL DEFAULT 0,
-      coins INTEGER NOT NULL DEFAULT 500,
-      bank_balance INTEGER NOT NULL DEFAULT 0,
-      bank_tier INTEGER NOT NULL DEFAULT 1, -- 1..4 (Începător..Imperial)
-      last_interest_at INTEGER NOT NULL DEFAULT (unixepoch()),
-      legend_xp INTEGER NOT NULL DEFAULT 0,
-      season_xp INTEGER NOT NULL DEFAULT 0,
-      season_tier_claimed INTEGER NOT NULL DEFAULT 0,
-      daily_streak INTEGER NOT NULL DEFAULT 0,
-      last_daily_day INTEGER NOT NULL DEFAULT 0,
-      playtime_minutes INTEGER NOT NULL DEFAULT 0,
-      kills INTEGER NOT NULL DEFAULT 0,
-      deaths INTEGER NOT NULL DEFAULT 0,
+      clan_id TEXT REFERENCES clans(id) ON DELETE SET NULL,
       online INTEGER NOT NULL DEFAULT 0,
-      current_world TEXT NOT NULL DEFAULT 'world',
-      created_at INTEGER NOT NULL DEFAULT (unixepoch()),
-      last_seen_at INTEGER NOT NULL DEFAULT (unixepoch())
+      muted_until TEXT,
+      banned_until TEXT,
+      streak_days INTEGER NOT NULL DEFAULT 0,
+      last_daily_at TEXT,
+      created_at TEXT NOT NULL
     );
 
     CREATE TABLE IF NOT EXISTS sessions (
       id TEXT PRIMARY KEY,
-      account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
-      refresh_token_hash TEXT NOT NULL,
-      device_name TEXT NOT NULL DEFAULT 'Unknown Device',
-      platform TEXT NOT NULL DEFAULT 'web', -- web | ios
-      created_at INTEGER NOT NULL DEFAULT (unixepoch()),
-      expires_at INTEGER NOT NULL,
-      revoked INTEGER NOT NULL DEFAULT 0
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      token_hash TEXT NOT NULL UNIQUE,
+      user_agent TEXT NOT NULL DEFAULT 'unknown',
+      ip_prefix TEXT NOT NULL DEFAULT '0.0.0.x',
+      created_at TEXT NOT NULL,
+      last_used_at TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      revoked_at TEXT,
+      replaced_by_session_id TEXT
     );
-
-    CREATE TABLE IF NOT EXISTS link_codes (
-      code TEXT PRIMARY KEY,
-      uuid TEXT NOT NULL,
-      username TEXT NOT NULL COLLATE NOCASE,
-      expires_at INTEGER NOT NULL,
-      used INTEGER NOT NULL DEFAULT 0
-    );
+    CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
 
     CREATE TABLE IF NOT EXISTS notifications (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       type TEXT NOT NULL,
       title TEXT NOT NULL,
       body TEXT NOT NULL,
       read INTEGER NOT NULL DEFAULT 0,
-      created_at INTEGER NOT NULL DEFAULT (unixepoch())
+      created_at TEXT NOT NULL
     );
+    CREATE INDEX IF NOT EXISTS idx_notifications_user_created ON notifications(user_id, created_at DESC);
 
-    CREATE TABLE IF NOT EXISTS ledger (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
-      delta INTEGER NOT NULL,
-      balance_after INTEGER NOT NULL,
-      category TEXT NOT NULL,
-      detail TEXT NOT NULL DEFAULT '',
-      created_at INTEGER NOT NULL DEFAULT (unixepoch())
-    );
-
-    -- ── 5-Element Mastery, Collections & Relic Hall ────────────────────
-    CREATE TABLE IF NOT EXISTS element_skills (
-      account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
-      element TEXT NOT NULL, -- pamant | foc | viata | apa | vant
-      xp INTEGER NOT NULL DEFAULT 0,
-      level INTEGER NOT NULL DEFAULT 1,
-      PRIMARY KEY (account_id, element)
-    );
-
-    CREATE TABLE IF NOT EXISTS collections (
-      account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
-      resource_id TEXT NOT NULL,
-      amount INTEGER NOT NULL DEFAULT 0,
-      tier INTEGER NOT NULL DEFAULT 0,
-      PRIMARY KEY (account_id, resource_id)
-    );
-
-    CREATE TABLE IF NOT EXISTS relic_hall (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
-      item_id TEXT NOT NULL,
-      item_name TEXT NOT NULL,
-      rarity TEXT NOT NULL, -- COMMON | UNCOMMON | RARE | EPIC | LEGENDARY | MYTHIC
-      power_bonus INTEGER NOT NULL DEFAULT 10,
-      donated_at INTEGER NOT NULL DEFAULT (unixepoch()),
-      UNIQUE(account_id, item_id)
-    );
-
-    -- ── Offline Vault (/claim) ─────────────────────────────────────────
-    CREATE TABLE IF NOT EXISTS vault_items (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
-      item_id TEXT NOT NULL,
-      item_name TEXT NOT NULL,
-      rarity TEXT NOT NULL DEFAULT 'COMMON',
-      quantity INTEGER NOT NULL DEFAULT 1,
-      metadata_json TEXT NOT NULL DEFAULT '{}',
-      source TEXT NOT NULL DEFAULT 'system',
-      claimed INTEGER NOT NULL DEFAULT 0,
-      created_at INTEGER NOT NULL DEFAULT (unixepoch()),
-      claimed_at INTEGER
-    );
-
-    -- ── Piața de Gheață (Live Commodity Exchange) ──────────────────────
-    CREATE TABLE IF NOT EXISTS exchange_items (
+    CREATE TABLE IF NOT EXISTS ledger_entries (
       id TEXT PRIMARY KEY,
-      name TEXT NOT NULL,
-      category TEXT NOT NULL, -- mining | farming | combat | relics
-      rarity TEXT NOT NULL DEFAULT 'COMMON',
-      mc_item TEXT NOT NULL,
-      buy_price REAL NOT NULL,
-      sell_price REAL NOT NULL,
-      volume_24h INTEGER NOT NULL DEFAULT 0,
-      updated_at INTEGER NOT NULL DEFAULT (unixepoch())
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL,
+      delta_glaci INTEGER NOT NULL DEFAULT 0,
+      delta_shards INTEGER NOT NULL DEFAULT 0,
+      balance_after INTEGER NOT NULL,
+      ref_id TEXT,
+      note TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
     );
+    CREATE INDEX IF NOT EXISTS idx_ledger_user_created ON ledger_entries(user_id, created_at DESC);
 
-    CREATE TABLE IF NOT EXISTS exchange_orders (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
-      item_id TEXT NOT NULL REFERENCES exchange_items(id),
-      side TEXT NOT NULL, -- buy | sell
-      unit_price REAL NOT NULL,
-      quantity INTEGER NOT NULL,
-      filled INTEGER NOT NULL DEFAULT 0,
-      status TEXT NOT NULL DEFAULT 'open', -- open | filled | cancelled
-      created_at INTEGER NOT NULL DEFAULT (unixepoch())
+    CREATE TABLE IF NOT EXISTS reputation_logs (
+      id TEXT PRIMARY KEY,
+      giver_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      target_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      note TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_rep_giver_target ON reputation_logs(giver_id, target_id, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS exchange_items (
+      item_id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      category TEXT NOT NULL,
+      rarity TEXT NOT NULL,
+      icon_key TEXT NOT NULL,
+      base_price INTEGER NOT NULL,
+      buy_price INTEGER NOT NULL,
+      sell_price INTEGER NOT NULL,
+      open_price_24h INTEGER NOT NULL,
+      volume_24h INTEGER NOT NULL DEFAULT 0,
+      liquidity INTEGER NOT NULL DEFAULT 1000,
+      updated_at TEXT NOT NULL
     );
 
     CREATE TABLE IF NOT EXISTS exchange_price_history (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      item_id TEXT NOT NULL REFERENCES exchange_items(id),
-      buy_price REAL NOT NULL,
-      sell_price REAL NOT NULL,
-      ts INTEGER NOT NULL DEFAULT (unixepoch())
+      id TEXT PRIMARY KEY,
+      item_id TEXT NOT NULL REFERENCES exchange_items(item_id) ON DELETE CASCADE,
+      ts TEXT NOT NULL,
+      buy_price INTEGER NOT NULL,
+      sell_price INTEGER NOT NULL,
+      volume INTEGER NOT NULL DEFAULT 0
     );
+    CREATE INDEX IF NOT EXISTS idx_exchange_history_item_ts ON exchange_price_history(item_id, ts DESC);
 
-    -- ── Casa de Licitații (BIN + Bidding + Noaptea Polară) ─────────────
+    CREATE TABLE IF NOT EXISTS vault_items (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      item_id TEXT NOT NULL REFERENCES exchange_items(item_id),
+      quantity INTEGER NOT NULL CHECK (quantity > 0),
+      source TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'ready',
+      created_at TEXT NOT NULL,
+      claimed_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_vault_user_status ON vault_items(user_id, status);
+
     CREATE TABLE IF NOT EXISTS auctions (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      seller_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL,
-      seller_name TEXT NOT NULL,
-      item_id TEXT NOT NULL,
-      item_name TEXT NOT NULL,
-      rarity TEXT NOT NULL DEFAULT 'RARE',
-      quantity INTEGER NOT NULL DEFAULT 1,
-      mode TEXT NOT NULL DEFAULT 'bin', -- bin | bid | polar_night
-      starting_price INTEGER NOT NULL,
-      current_bid INTEGER NOT NULL,
-      highest_bidder_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL,
-      highest_bidder_name TEXT,
-      ends_at INTEGER NOT NULL,
-      status TEXT NOT NULL DEFAULT 'active', -- active | sold | expired | cancelled
-      created_at INTEGER NOT NULL DEFAULT (unixepoch())
+      id TEXT PRIMARY KEY,
+      seller_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      item_id TEXT NOT NULL REFERENCES exchange_items(item_id),
+      quantity INTEGER NOT NULL CHECK (quantity > 0),
+      starting_bid INTEGER NOT NULL CHECK (starting_bid > 0),
+      current_bid INTEGER NOT NULL DEFAULT 0 CHECK (current_bid >= 0),
+      bid_count INTEGER NOT NULL DEFAULT 0,
+      highest_bidder_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+      status TEXT NOT NULL DEFAULT 'active',
+      ends_at TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_auctions_status_ends ON auctions(status, ends_at);
+
+    CREATE TABLE IF NOT EXISTS bank_accounts (
+      user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      tier INTEGER NOT NULL DEFAULT 1 CHECK (tier BETWEEN 1 AND 5),
+      balance INTEGER NOT NULL DEFAULT 0 CHECK (balance >= 0),
+      last_interest_at TEXT NOT NULL
     );
 
-    -- ── Bursa de Jucători ──────────────────────────────────────────────
-    CREATE TABLE IF NOT EXISTS stock_holdings (
-      investor_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
-      target_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
-      shares INTEGER NOT NULL DEFAULT 0,
-      avg_price REAL NOT NULL DEFAULT 100,
-      PRIMARY KEY (investor_id, target_id)
+    CREATE TABLE IF NOT EXISTS stocks (
+      symbol TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      base_price INTEGER NOT NULL,
+      price INTEGER NOT NULL,
+      open_price_24h INTEGER NOT NULL,
+      total_shares INTEGER NOT NULL,
+      updated_at TEXT NOT NULL
     );
 
     CREATE TABLE IF NOT EXISTS stock_price_history (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      target_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
-      price REAL NOT NULL,
-      ts INTEGER NOT NULL DEFAULT (unixepoch())
+      id TEXT PRIMARY KEY,
+      symbol TEXT NOT NULL REFERENCES stocks(symbol) ON DELETE CASCADE,
+      ts TEXT NOT NULL,
+      buy_price INTEGER NOT NULL,
+      sell_price INTEGER NOT NULL,
+      volume INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS idx_stock_history_sym_ts ON stock_price_history(symbol, ts DESC);
+
+    CREATE TABLE IF NOT EXISTS stock_holdings (
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      symbol TEXT NOT NULL REFERENCES stocks(symbol) ON DELETE CASCADE,
+      shares INTEGER NOT NULL CHECK (shares > 0),
+      avg_cost INTEGER NOT NULL CHECK (avg_cost >= 0),
+      PRIMARY KEY (user_id, symbol)
     );
 
-    -- ── Extractoare Elementale (Passive Offline Generators) ────────────
     CREATE TABLE IF NOT EXISTS extractors (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
-      element TEXT NOT NULL, -- pamant | foc | viata | apa | vant
-      resource_id TEXT NOT NULL,
-      resource_name TEXT NOT NULL,
-      tier INTEGER NOT NULL DEFAULT 1, -- 1..10
-      fuel_until INTEGER NOT NULL DEFAULT 0,
-      last_collected_at INTEGER NOT NULL DEFAULT (unixepoch()),
-      created_at INTEGER NOT NULL DEFAULT (unixepoch())
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      slot_index INTEGER NOT NULL CHECK (slot_index BETWEEN 1 AND 6),
+      name TEXT NOT NULL,
+      item_id TEXT NOT NULL REFERENCES exchange_items(item_id),
+      level INTEGER NOT NULL DEFAULT 1 CHECK (level BETWEEN 1 AND 10),
+      stored_qty INTEGER NOT NULL DEFAULT 0 CHECK (stored_qty >= 0),
+      fuel_seconds_remaining INTEGER NOT NULL DEFAULT 21600 CHECK (fuel_seconds_remaining >= 0),
+      last_calculated_at TEXT NOT NULL,
+      UNIQUE (user_id, slot_index)
     );
 
-    -- ── Contracte de Vânătoare (Frost Hunts) & Party Finder ────────────
-    CREATE TABLE IF NOT EXISTS frost_hunts (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
-      boss_type TEXT NOT NULL, -- frost_guardian | ash_king | end_shadow | polar_colossus
-      tier INTEGER NOT NULL DEFAULT 1, -- 1..4
-      progress INTEGER NOT NULL DEFAULT 0,
-      goal INTEGER NOT NULL DEFAULT 10,
-      reward_coins INTEGER NOT NULL DEFAULT 500,
-      reward_xp INTEGER NOT NULL DEFAULT 150,
-      status TEXT NOT NULL DEFAULT 'active', -- active | completed | claimed
-      created_at INTEGER NOT NULL DEFAULT (unixepoch())
+    CREATE TABLE IF NOT EXISTS hunt_runs (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      hunt_code TEXT NOT NULL,
+      party_id TEXT,
+      started_at TEXT NOT NULL,
+      completes_at TEXT NOT NULL,
+      outcome TEXT NOT NULL DEFAULT 'pending',
+      reward_glaci INTEGER NOT NULL DEFAULT 0,
+      reward_xp INTEGER NOT NULL DEFAULT 0,
+      loot_item_id TEXT,
+      settled_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_hunt_runs_user_code ON hunt_runs(user_id, hunt_code, started_at DESC);
+
+    CREATE TABLE IF NOT EXISTS hunt_parties (
+      id TEXT PRIMARY KEY,
+      hunt_code TEXT NOT NULL,
+      leader_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      members_json TEXT NOT NULL,
+      max_size INTEGER NOT NULL DEFAULT 4,
+      status TEXT NOT NULL DEFAULT 'recruiting',
+      created_at TEXT NOT NULL
     );
 
-    CREATE TABLE IF NOT EXISTS raid_parties (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      leader_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
-      leader_name TEXT NOT NULL,
-      boss_type TEXT NOT NULL,
-      tier INTEGER NOT NULL DEFAULT 1,
-      note TEXT NOT NULL DEFAULT '',
-      max_members INTEGER NOT NULL DEFAULT 4,
-      members_json TEXT NOT NULL DEFAULT '[]',
-      status TEXT NOT NULL DEFAULT 'open', -- open | started | closed
-      created_at INTEGER NOT NULL DEFAULT (unixepoch())
+    CREATE TABLE IF NOT EXISTS archon_cycles (
+      cycle_id TEXT PRIMARY KEY,
+      current_archon TEXT NOT NULL,
+      ends_at TEXT NOT NULL,
+      created_at TEXT NOT NULL
     );
 
-    -- ── Consiliul de Gheață (Alegeri Arhonte) ──────────────────────────
     CREATE TABLE IF NOT EXISTS archon_candidates (
       id TEXT PRIMARY KEY,
+      cycle_id TEXT NOT NULL REFERENCES archon_cycles(cycle_id) ON DELETE CASCADE,
       name TEXT NOT NULL,
       title TEXT NOT NULL,
-      element TEXT NOT NULL,
-      perks_json TEXT NOT NULL,
-      votes INTEGER NOT NULL DEFAULT 0,
-      is_active_archon INTEGER NOT NULL DEFAULT 0
+      perk_title TEXT NOT NULL,
+      perk_description TEXT NOT NULL,
+      perk_code TEXT NOT NULL
     );
 
     CREATE TABLE IF NOT EXISTS archon_votes (
-      account_id INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
-      candidate_id TEXT NOT NULL REFERENCES archon_candidates(id),
-      voted_at INTEGER NOT NULL DEFAULT (unixepoch())
+      id TEXT PRIMARY KEY,
+      cycle_id TEXT NOT NULL REFERENCES archon_cycles(cycle_id) ON DELETE CASCADE,
+      candidate_id TEXT NOT NULL REFERENCES archon_candidates(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at TEXT NOT NULL,
+      UNIQUE (cycle_id, user_id)
     );
 
-    -- ── Calendar Sezon, Negustorul Rătăcitor & Evenimente ──────────────
     CREATE TABLE IF NOT EXISTS server_events (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      code TEXT NOT NULL,
+      id TEXT PRIMARY KEY,
+      type TEXT NOT NULL,
       title TEXT NOT NULL,
       description TEXT NOT NULL,
-      category TEXT NOT NULL, -- fiesta | boss | polar_auction | merchant | war
-      starts_at INTEGER NOT NULL,
-      ends_at INTEGER NOT NULL,
-      active INTEGER NOT NULL DEFAULT 0,
-      rsvp_count INTEGER NOT NULL DEFAULT 0,
-      created_by TEXT NOT NULL DEFAULT 'system'
+      multiplier REAL NOT NULL,
+      status TEXT NOT NULL DEFAULT 'scheduled',
+      starts_at TEXT NOT NULL,
+      ends_at TEXT NOT NULL,
+      launched_by TEXT NOT NULL,
+      created_at TEXT NOT NULL
     );
 
-    -- ── Clanuri (Ghilde), Războaie & Bounties ──────────────────────────
-    CREATE TABLE IF NOT EXISTS clans (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      name TEXT UNIQUE NOT NULL COLLATE NOCASE,
-      tag TEXT UNIQUE NOT NULL COLLATE NOCASE,
-      owner_id INTEGER NOT NULL REFERENCES accounts(id),
-      description TEXT NOT NULL DEFAULT '',
-      level INTEGER NOT NULL DEFAULT 1,
-      xp INTEGER NOT NULL DEFAULT 0,
-      treasury INTEGER NOT NULL DEFAULT 0,
-      wins INTEGER NOT NULL DEFAULT 0,
-      created_at INTEGER NOT NULL DEFAULT (unixepoch())
-    );
-
-    CREATE TABLE IF NOT EXISTS clan_members (
-      clan_id INTEGER NOT NULL REFERENCES clans(id) ON DELETE CASCADE,
-      account_id INTEGER UNIQUE NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
-      role TEXT NOT NULL DEFAULT 'member', -- leader | officer | member
-      joined_at INTEGER NOT NULL DEFAULT (unixepoch()),
-      PRIMARY KEY (clan_id, account_id)
+    CREATE TABLE IF NOT EXISTS event_rsvps (
+      id TEXT PRIMARY KEY,
+      event_id TEXT NOT NULL REFERENCES server_events(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at TEXT NOT NULL,
+      UNIQUE (event_id, user_id)
     );
 
     CREATE TABLE IF NOT EXISTS wars (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      challenger_id INTEGER NOT NULL REFERENCES accounts(id),
-      challenger_name TEXT NOT NULL,
-      target_id INTEGER REFERENCES accounts(id),
-      target_name TEXT NOT NULL COLLATE NOCASE,
-      stake INTEGER NOT NULL DEFAULT 0,
-      challenger_kills INTEGER NOT NULL DEFAULT 0,
-      target_kills INTEGER NOT NULL DEFAULT 0,
-      status TEXT NOT NULL DEFAULT 'pending', -- pending | active | ended
-      winner_name TEXT,
-      declared_at INTEGER NOT NULL DEFAULT (unixepoch()),
-      accepted_at INTEGER,
-      ends_at INTEGER
+      id TEXT PRIMARY KEY,
+      attacker_clan_id TEXT NOT NULL REFERENCES clans(id) ON DELETE CASCADE,
+      defender_clan_id TEXT NOT NULL REFERENCES clans(id) ON DELETE CASCADE,
+      wager_glaci INTEGER NOT NULL CHECK (wager_glaci > 0),
+      status TEXT NOT NULL DEFAULT 'pending',
+      attacker_score INTEGER NOT NULL DEFAULT 0,
+      defender_score INTEGER NOT NULL DEFAULT 0,
+      winner_clan_id TEXT REFERENCES clans(id) ON DELETE SET NULL,
+      starts_at TEXT,
+      ends_at TEXT,
+      created_at TEXT NOT NULL
     );
 
     CREATE TABLE IF NOT EXISTS bounties (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      placer_id INTEGER NOT NULL REFERENCES accounts(id),
-      placer_name TEXT NOT NULL,
-      target_name TEXT NOT NULL COLLATE NOCASE,
-      amount INTEGER NOT NULL,
-      status TEXT NOT NULL DEFAULT 'active', -- active | claimed | cancelled
-      claimed_by TEXT,
-      created_at INTEGER NOT NULL DEFAULT (unixepoch()),
-      claimed_at INTEGER
+      id TEXT PRIMARY KEY,
+      creator_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      target_username TEXT NOT NULL,
+      reward_glaci INTEGER NOT NULL CHECK (reward_glaci > 0),
+      reason TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'open',
+      claimed_by_username TEXT,
+      expires_at TEXT NOT NULL,
+      created_at TEXT NOT NULL
     );
 
-    -- ── Chat Live, Feed Social & Time Capsules ─────────────────────────
     CREATE TABLE IF NOT EXISTS chat_messages (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      channel TEXT NOT NULL DEFAULT 'global', -- global | clan | staff
-      sender_name TEXT NOT NULL,
-      sender_role TEXT NOT NULL DEFAULT 'player',
-      source TEXT NOT NULL DEFAULT 'web', -- mc | ios | web
-      message TEXT NOT NULL,
-      created_at INTEGER NOT NULL DEFAULT (unixepoch())
+      id TEXT PRIMARY KEY,
+      channel TEXT NOT NULL,
+      clan_id TEXT REFERENCES clans(id) ON DELETE CASCADE,
+      sender_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      content TEXT NOT NULL,
+      created_at TEXT NOT NULL
     );
-
-    CREATE TABLE IF NOT EXISTS time_capsules (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      from_id INTEGER NOT NULL REFERENCES accounts(id),
-      from_name TEXT NOT NULL,
-      to_name TEXT NOT NULL COLLATE NOCASE,
-      message TEXT NOT NULL,
-      deliver_at INTEGER NOT NULL,
-      delivered INTEGER NOT NULL DEFAULT 0,
-      created_at INTEGER NOT NULL DEFAULT (unixepoch())
-    );
-
-    -- ── Moderare Unificată, Anunțuri & Audit Log ───────────────────────
-    CREATE TABLE IF NOT EXISTS moderation_tickets (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      type TEXT NOT NULL, -- appeal | report | staff_apply
-      author_name TEXT NOT NULL,
-      target_name TEXT,
-      subject TEXT NOT NULL,
-      body TEXT NOT NULL,
-      status TEXT NOT NULL DEFAULT 'pending', -- pending | approved | rejected
-      reviewed_by TEXT,
-      staff_note TEXT NOT NULL DEFAULT '',
-      created_at INTEGER NOT NULL DEFAULT (unixepoch()),
-      reviewed_at INTEGER
-    );
+    CREATE INDEX IF NOT EXISTS idx_chat_channel_created ON chat_messages(channel, created_at DESC);
 
     CREATE TABLE IF NOT EXISTS announcements (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id TEXT PRIMARY KEY,
       title TEXT NOT NULL,
       body TEXT NOT NULL,
-      author TEXT NOT NULL,
+      severity TEXT NOT NULL DEFAULT 'info',
       pinned INTEGER NOT NULL DEFAULT 0,
-      created_at INTEGER NOT NULL DEFAULT (unixepoch())
+      author_username TEXT NOT NULL,
+      created_at TEXT NOT NULL
     );
 
-    CREATE TABLE IF NOT EXISTS audit_log (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      admin TEXT NOT NULL,
+    CREATE TABLE IF NOT EXISTS moderation_tickets (
+      id TEXT PRIMARY KEY,
+      reporter_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      target_username TEXT,
+      category TEXT NOT NULL,
+      subject TEXT NOT NULL,
+      description TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'open',
+      resolution_note TEXT,
+      assigned_to_username TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS audit_logs (
+      id TEXT PRIMARY KEY,
+      actor_id TEXT,
+      actor_username TEXT NOT NULL,
+      actor_role TEXT NOT NULL,
       action TEXT NOT NULL,
-      detail TEXT NOT NULL DEFAULT '',
-      created_at INTEGER NOT NULL DEFAULT (unixepoch())
+      target TEXT NOT NULL,
+      payload_json TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs(created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS bridge_link_codes (
+      code TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      expires_at TEXT NOT NULL,
+      created_at TEXT NOT NULL
     );
   `);
 }

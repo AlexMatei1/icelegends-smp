@@ -1,44 +1,42 @@
-export interface EnvConfig {
-  port: number;
-  nodeEnv: string;
-  isProd: boolean;
-  jwtSecret: string;
-  jwtRefreshSecret: string;
-  dbPath: string;
-  corsOrigin: string;
-  rconHost: string;
-  rconPort: number;
-  rconPassword: string;
-  mcDataPath: string;
-  mcLogPath: string;
-  ownerUsername: string;
-  bridgeSecret: string;
-  webDistPath: string;
-}
+import { z } from "zod";
 
-const nodeEnv = process.env.NODE_ENV || 'development';
-const isProd = nodeEnv === 'production';
+const isProd = process.env.NODE_ENV === "production";
 
-const jwtSecret = process.env.JWT_SECRET || (isProd ? '' : 'dev-icelegends-v3-secret-change-in-prod');
-if (!jwtSecret || jwtSecret.length < 16) {
-  console.error('[api] FATAL: JWT_SECRET must be set (min 16 chars) in production.');
+const envSchema = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+  DB_PATH: z.string().min(1).default("./data/icelegends.sqlite"),
+  JWT_SECRET: z
+    .string()
+    .min(isProd ? 32 : 16)
+    .default("icelegends-v4-dev-jwt-secret-change-in-prod-2026"),
+  BRIDGE_SECRET: z
+    .string()
+    .min(isProd ? 24 : 12)
+    .default("icelegends-v4-dev-bridge-secret-2026"),
+  CORS_ORIGINS: z
+    .string()
+    .default("http://localhost:5173,http://localhost:3000,http://127.0.0.1:5173"),
+  RCON_HOST: z.string().optional().default(""),
+  RCON_PORT: z.coerce.number().int().min(1).max(65535).default(25575),
+  RCON_PASSWORD: z.string().optional().default(""),
+  OWNER_BOOTSTRAP_USERNAME: z.string().optional().default("ArchonOwner"),
+  OWNER_BOOTSTRAP_EMAIL: z.string().email().optional().default("owner@icelegends.ro"),
+  OWNER_BOOTSTRAP_PASSWORD: z.string().min(8).optional().default("IceLegends2026!"),
+});
+
+const parsed = envSchema.safeParse(process.env);
+if (!parsed.success) {
+  console.error("[env] Invalid environment configuration:", parsed.error.flatten().fieldErrors);
   process.exit(1);
 }
 
-export const env: EnvConfig = {
-  port: parseInt(process.env.PORT || '3000', 10),
-  nodeEnv,
-  isProd,
-  jwtSecret,
-  jwtRefreshSecret: process.env.JWT_REFRESH_SECRET || `${jwtSecret}_refresh`,
-  dbPath: process.env.PANEL_DB_PATH || './data/icelegends.db',
-  corsOrigin: process.env.CORS_ORIGIN || '*',
-  rconHost: process.env.RCON_HOST || 'mc',
-  rconPort: parseInt(process.env.RCON_PORT || '25575', 10),
-  rconPassword: process.env.RCON_PASSWORD || '',
-  mcDataPath: process.env.MC_DATA_PATH || '/mc-data',
-  mcLogPath: process.env.MC_LOG_PATH || '/mc-logs/latest.log',
-  ownerUsername: (process.env.OWNER_USERNAME || '').trim(),
-  bridgeSecret: process.env.BRIDGE_SECRET || `${jwtSecret}_bridge`,
-  webDistPath: process.env.WEB_DIST_PATH || '../web/dist',
-};
+const raw = parsed.data;
+
+export const env = {
+  ...raw,
+  corsOrigins: raw.CORS_ORIGINS.split(",")
+    .map((origin) => origin.trim())
+    .filter((origin) => origin.length > 0),
+  isProd: raw.NODE_ENV === "production",
+} as const;
