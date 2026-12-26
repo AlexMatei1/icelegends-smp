@@ -55,3 +55,10 @@ Thumbs.db
 *.swp
 *.swo
 .claude/
+
+# v3 API & Web
+api/node_modules/
+api/dist/
+api/data/
+web/node_modules/
+web/dist/

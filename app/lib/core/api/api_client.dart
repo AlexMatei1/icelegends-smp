@@ -16,7 +16,6 @@ const _storage = FlutterSecureStorage(
   ),
 );
 
-/// Extracts a clean user-facing error message from Dio or generic exceptions.
 String extractApiError(Object error, [String fallback = 'A apărut o eroare.']) {
   if (error is DioException) {
     final data = error.response?.data;
@@ -28,7 +27,7 @@ String extractApiError(Object error, [String fallback = 'A apărut o eroare.']) 
       return 'Serverul nu a răspuns la timp.';
     }
     if (error.type == DioExceptionType.connectionError) {
-      return 'Lipsă conexiune la internet.';
+      return 'Nu se poate conecta la server ($kBaseUrl).';
     }
   }
   return fallback;
@@ -70,16 +69,16 @@ class ApiClient {
 
   Future<void> saveToken(String token) async {
     _cachedToken = token;
-    await _storage.write(key: 'player_token', value: token);
+    await _storage.write(key: 'icl_v3_token', value: token);
   }
 
   Future<void> clearToken() async {
     _cachedToken = null;
-    await _storage.delete(key: 'player_token');
+    await _storage.delete(key: 'icl_v3_token');
   }
 
   Future<String?> getToken() async {
-    _cachedToken ??= await _storage.read(key: 'player_token');
+    _cachedToken ??= await _storage.read(key: 'icl_v3_token');
     return _cachedToken;
   }
 }

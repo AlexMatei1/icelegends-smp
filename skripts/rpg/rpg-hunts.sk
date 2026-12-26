@@ -1,0 +1,30 @@
+# ============================================================
+# IceLegends SMP RPG (v3) — Contracte de Vânătoare & World Boss (Colosul Polar)
+# ============================================================
+
+options:
+    PREFIX: &8[&cVânătoare&8]
+
+command /icl_spawn_boss <text>:
+    trigger:
+        if sender is a player:
+            if player does not have permission "smp.admin":
+                send "&cDoar Admin." to player
+                stop
+        set {_loc} to location(0, 80, 0, world "world")
+        if sender is a player:
+            set {_loc} to location of player
+        spawn a warden at {_loc}
+        set {_boss} to last spawned entity
+        set name of {_boss} to colored "&b&l❄ Colosul Polar &8[&dMITIC&8]"
+        set max health of {_boss} to 500
+        set health of {_boss} to 500
+        set metadata value "icl_boss" of {_boss} to "polar_colossus"
+        broadcast colored "{@PREFIX} &b&lColosul Polar &fa fost invocat! Cine îl doboară primește &63.500 coins &f+ &dCristal de Gheață&f!"
+
+on death:
+    if metadata value "icl_boss" of victim is "polar_colossus":
+        if attacker is a player:
+            add 3500 to attacker's balance
+            broadcast colored "{@PREFIX} &b%attacker% &fa învins &b&lColosul Polar &fși a câștigat &63.500 coins&f!"
+            log "[ICELEGENDS_BOSS_KILL] %attacker's name% polar_colossus"

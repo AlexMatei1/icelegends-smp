@@ -1,6 +1,6 @@
 # ============================================================
-# IceLegends SMP — Server unic (Hub + SMP + Shop via Multiverse)
-# PaperMC 26.1.2 — Optimizat pentru VM 7GB — heap 3G, CPU cap 3 cores
+# IceLegends SMP RPG (v3) — Full-Stack Docker Compose
+# PaperMC 26.1.2 + MariaDB + Unified API/Web v3 + playit.gg + Cloudflare Tunnel
 # ============================================================
 
 x-jvm-flags: &jvm-flags >-
@@ -15,8 +15,6 @@ x-jvm-flags: &jvm-flags >-
   -Dpaper.debug-sync-loads=false
 
 services:
-
-  # ── MySQL — LuckPerms ────────────────────────────────────────
   mysql:
     image: mariadb:10.11
     container_name: mc-mysql
@@ -39,7 +37,6 @@ services:
       retries: 5
       start_period: 30s
 
-  # ── Server Principal — toate lumile ──────────────────────────
   mc:
     image: itzg/minecraft-server:latest
     platform: linux/amd64
@@ -54,8 +51,8 @@ services:
       PAPER_BUILD: "72"
       INIT_MEMORY: 1024M
       MEMORY: 3000M
-      MAX_PLAYERS: ${MAX_PLAYERS:-15}
-      MOTD: ${MOTD:-IceLegends SMP}
+      MAX_PLAYERS: ${MAX_PLAYERS:-20}
+      MOTD: ${MOTD:-IceLegends SMP RPG}
       DIFFICULTY: ${DIFFICULTY:-normal}
       GAMEMODE: ${GAMEMODE:-survival}
       ONLINE_MODE: ${ONLINE_MODE:-true}
@@ -91,27 +88,30 @@ services:
       retries: 3
       start_period: 120s
 
-  # ── Admin Panel ───────────────────────────────────────────────
-  panel:
-    build: ./panel
+  api:
+    build:
+      context: .
+      dockerfile: api/Dockerfile.full
     platform: linux/amd64
-    container_name: panel
+    container_name: icelegends-api
     restart: unless-stopped
     environment:
+      NODE_ENV: production
       PORT: 3000
       RCON_HOST: mc
       RCON_PORT: 25575
       RCON_PASSWORD: ${RCON_PASSWORD:?Set RCON_PASSWORD in .env}
       JWT_SECRET: ${PANEL_JWT_SECRET:?Set PANEL_JWT_SECRET in .env}
-      ADMIN_PASSWORD: ${PANEL_ADMIN_PASSWORD:?Set PANEL_ADMIN_PASSWORD in .env}
       OWNER_USERNAME: ${OWNER_USERNAME:-}
       CORS_ORIGIN: ${CORS_ORIGIN:-https://mc.ice4legends.com}
+      PANEL_DB_PATH: /app/data/icelegends.db
+      WEB_DIST_PATH: /app/web-dist
       MC_LOG_PATH: /mc-logs/latest.log
       MC_DATA_PATH: /mc-data
     volumes:
       - ./data/logs:/mc-logs:ro
       - ./data:/mc-data:ro
-      - panel-data:/app/data
+      - api-data:/app/data
     networks:
       - mc-internal
     mem_limit: 256m
@@ -120,7 +120,6 @@ services:
       mc:
         condition: service_healthy
 
-  # ── playit.gg Tunnel ─────────────────────────────────────────
   playit:
     image: ghcr.io/playit-cloud/playit-agent:0.17
     container_name: playit
@@ -131,7 +130,6 @@ services:
     volumes:
       - playit-data:/etc/playit
 
-  # ── Cloudflare Tunnel (panel) ─────────────────────────────────
   cloudflared:
     image: cloudflare/cloudflared:latest
     platform: linux/amd64
@@ -141,12 +139,12 @@ services:
     networks:
       - mc-internal
     depends_on:
-      - panel
+      - api
 
 networks:
   mc-internal:
     driver: bridge
 
 volumes:
-  panel-data:
+  api-data:
   playit-data:

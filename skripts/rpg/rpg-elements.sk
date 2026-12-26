@@ -1,0 +1,92 @@
+# ============================================================
+# IceLegends SMP RPG (v3) — Cele 5 Elemente (Pământ · Foc · Viață · Apă · Vânt)
+# Funcționează în Overworld, Nether și End, cu protecție anti-dupe pe blocuri plasate.
+# ============================================================
+
+options:
+    PREFIX: &8[&bElemente&8]
+
+function rpgLevel(xp: number) :: number:
+    if {_xp} <= 0:
+        return 1
+    set {_lv} to floor(sqrt({_xp} / 25)) + 1
+    if {_lv} > 100:
+        return 100
+    return {_lv}
+
+function addElementXP(p: player, el: text, baseXp: number):
+    set {_u} to "%{_p}'s uuid%"
+    set {_mult} to {rpg::xp_mult} ? 1
+    set {_gain} to round({_baseXp} * {_mult})
+    set {_oldLv} to rpgLevel({rpg::el::%{_u}%::%{_el}%} ? 0)
+    add {_gain} to {rpg::el::%{_u}%::%{_el}%}
+    set {_newLv} to rpgLevel({rpg::el::%{_u}%::%{_el}%})
+    send action bar colored "&b+%{_gain}% XP &f%{_el}% &8(Lv.%{_newLv}%)" to {_p}
+    if {_newLv} > {_oldLv}:
+        send colored "{@PREFIX} &a★ Nivel nou! &b%{_el}% &fLv.%{_newLv}% &8(+&6%{_newLv} * 25% coins&8)" to {_p}
+        add ({_newLv} * 25) to {_p}'s balance
+        log "[ICELEGENDS_SKILL_UP] %{_p}'s name% %{_el}% %{_newLv}% %{rpg::el::%{_u}%::%{_el}%}%"
+
+# ── Anti-dupe: marchează blocurile valoroase plasate de jucători ───────
+on place:
+    if type of event-block is coal ore or deepslate coal ore or iron ore or deepslate iron ore or gold ore or deepslate gold ore or diamond ore or deepslate diamond ore or emerald ore or deepslate emerald ore or ancient debris or nether gold ore or nether quartz ore or melon or pumpkin:
+        set metadata value "icl_placed" of event-block to true
+
+# ── Pământ (Minerit — Overworld, Nether, End) ─────────────────────────
+on mine:
+    if world of player is not world "world" or world "world_nether" or world "world_the_end":
+        stop
+    if metadata value "icl_placed" of event-block is true:
+        delete metadata value "icl_placed" of event-block
+        stop
+    set {_xp} to 0
+    set {_t} to type of event-block
+    if {_t} is coal ore or deepslate coal ore or nether quartz ore:
+        set {_xp} to 3
+    else if {_t} is iron ore or deepslate iron ore or nether gold ore:
+        set {_xp} to 6
+    else if {_t} is gold ore or deepslate gold ore:
+        set {_xp} to 10
+    else if {_t} is emerald ore or deepslate emerald ore:
+        set {_xp} to 18
+    else if {_t} is diamond ore or deepslate diamond ore:
+        set {_xp} to 25
+    else if {_t} is ancient debris:
+        set {_xp} to 75
+    if {_xp} > 0:
+        addElementXP(player, "Pamant", {_xp})
+        set {_lv} to rpgLevel({rpg::el::%player's uuid%::Pamant} ? 0)
+        set {_fiesta} to {rpg::mining_fiesta} ? false
+        if {_fiesta} is true:
+            drop (drops of event-block) at location of event-block
+        else if {_lv} >= 40:
+            if chance of 10%:
+                drop (drops of event-block) at location of event-block
+
+# ── Viață (Agricultură — doar recolte mature!) ────────────────────────
+on mine:
+    if world of player is not world "world" or world "world_nether" or world "world_the_end":
+        stop
+    set {_t} to type of event-block
+    if {_t} is wheat or carrots or potatoes or beetroots or nether wart:
+        if "%block data of event-block%" does not contain "age=7":
+            if "%block data of event-block%" does not contain "age=3":
+                stop
+        addElementXP(player, "Viata", 4)
+
+# ── Foc (Combat RPG) ──────────────────────────────────────────────────
+on death:
+    if attacker is a player:
+        if world of attacker is world "world" or world "world_nether" or world "world_the_end":
+            if victim is not a player:
+                addElementXP(attacker, "Foc", 8)
+
+command /elemente:
+    aliases: /skills, /codex
+    trigger:
+        set {_u} to "%player's uuid%"
+        send colored "&b&l━━━[ Codex IceLegends — Cele 5 Elemente ]━━━" to player
+        loop "Pamant", "Foc", "Viata", "Apa" and "Vant":
+            set {_xp} to {rpg::el::%{_u}%::%loop-value%} ? 0
+            set {_lv} to rpgLevel({_xp})
+            send colored "  &b• &f%loop-value%&8: &aLv.%{_lv}% &7(%{_xp}% XP)" to player

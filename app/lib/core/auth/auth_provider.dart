@@ -1,74 +1,125 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../api/api_client.dart';
 
-enum AuthStatus { loading, authenticated, unauthenticated }
+class ElementSkill {
+  final String element;
+  final int xp;
+  final int level;
+  const ElementSkill({required this.element, required this.xp, required this.level});
 
-class AuthState {
-  final AuthStatus status;
-  final String? username;
-  final String? uuid;
-  final String? role;
-
-  const AuthState({
-    required this.status,
-    this.username,
-    this.uuid,
-    this.role,
-  });
-
-  bool get isAdmin =>
-      role == 'moderator' || role == 'admin' || role == 'owner';
+  factory ElementSkill.fromJson(Map<String, dynamic> j) => ElementSkill(
+        element: j['element'] as String? ?? '',
+        xp: (j['xp'] as num?)?.toInt() ?? 0,
+        level: (j['level'] as num?)?.toInt() ?? 1,
+      );
 }
 
-class AuthNotifier extends AsyncNotifier<AuthState> {
+class UserSummary {
+  final int id;
+  final String uuid;
+  final String username;
+  final String role;
+  final String title;
+  final int coins;
+  final int bankBalance;
+  final int legendPower;
+  final int networth;
+  final int seasonLevel;
+  final int dailyStreak;
+  final int pendingVault;
+  final double skillAverage;
+  final List<ElementSkill> skills;
+
+  const UserSummary({
+    required this.id,
+    required this.uuid,
+    required this.username,
+    required this.role,
+    required this.title,
+    required this.coins,
+    required this.bankBalance,
+    required this.legendPower,
+    required this.networth,
+    required this.seasonLevel,
+    required this.dailyStreak,
+    required this.pendingVault,
+    required this.skillAverage,
+    required this.skills,
+  });
+
+  bool get isStaff =>
+      role == 'helper' || role == 'moderator' || role == 'admin' || role == 'owner';
+
+  factory UserSummary.fromJson(Map<String, dynamic> j) => UserSummary(
+        id: (j['id'] as num?)?.toInt() ?? 0,
+        uuid: j['uuid'] as String? ?? '',
+        username: j['username'] as String? ?? '',
+        role: j['role'] as String? ?? 'player',
+        title: j['title'] as String? ?? 'Călător al Nordului',
+        coins: (j['coins'] as num?)?.toInt() ?? 0,
+        bankBalance: (j['bankBalance'] as num?)?.toInt() ?? 0,
+        legendPower: (j['legendPower'] as num?)?.toInt() ?? 0,
+        networth: (j['networth'] as num?)?.toInt() ?? 0,
+        seasonLevel: (j['seasonLevel'] as num?)?.toInt() ?? 1,
+        dailyStreak: (j['dailyStreak'] as num?)?.toInt() ?? 0,
+        pendingVault: (j['pendingVault'] as num?)?.toInt() ?? 0,
+        skillAverage: (j['skillAverage'] as num?)?.toDouble() ?? 1.0,
+        skills: ((j['skills'] as List?) ?? [])
+            .map((e) => ElementSkill.fromJson(e as Map<String, dynamic>))
+            .toList(),
+      );
+}
+
+class AuthNotifier extends AsyncNotifier<UserSummary?> {
   @override
-  Future<AuthState> build() async {
-    api.onUnauthorized = forceLogout;
+  Future<UserSummary?> build() async {
+    api.onUnauthorized = () {
+      state = const AsyncData(null);
+    };
     final token = await api.getToken();
-    if (token == null) {
-      return const AuthState(status: AuthStatus.unauthenticated);
-    }
+    if (token == null) return null;
     return _fetchMe();
   }
 
-  void forceLogout() {
-    if (state.valueOrNull?.status != AuthStatus.unauthenticated) {
-      state = const AsyncData(AuthState(status: AuthStatus.unauthenticated));
-    }
-  }
-
-  Future<AuthState> _fetchMe() async {
+  Future<UserSummary?> _fetchMe() async {
     try {
-      final res = await api.dio.get('/api/player/me');
-      final d = res.data as Map<String, dynamic>;
-      return AuthState(
-        status:   AuthStatus.authenticated,
-        username: d['username'] as String?,
-        uuid:     d['uuid'] as String?,
-        role:     d['role'] as String?,
-      );
+      final res = await api.dio.get('/api/me');
+      final data = res.data as Map<String, dynamic>;
+      return UserSummary.fromJson(data['user'] as Map<String, dynamic>);
     } catch (_) {
       await api.clearToken();
-      return const AuthState(status: AuthStatus.unauthenticated);
+      return null;
     }
   }
 
-  Future<String?> login(String username, String password) async {
+  Future<void> refresh() async {
+    final u = await _fetchMe();
+    state = AsyncData(u);
+  }
+
+  Future<String?> authenticate({
+    required bool isRegister,
+    required String username,
+    required String password,
+    String? linkCode,
+  }) async {
     try {
-      final res = await api.dio.post('/api/player/login', data: {
-        'username': username.trim(),
-        'password': password,
-      });
-      final token = res.data['token'] as String?;
-      if (token == null || token.isEmpty) {
-        return 'Răspuns invalid de la server.';
-      }
+      final res = await api.dio.post(
+        isRegister ? '/api/auth/register' : '/api/auth/login',
+        data: {
+          'username': username.trim(),
+          'password': password,
+          if (isRegister && linkCode != null && linkCode.trim().isNotEmpty)
+            'linkCode': linkCode.trim(),
+          'platform': 'ios',
+          'deviceName': 'iPhone',
+        },
+      );
+      final data = res.data as Map<String, dynamic>;
+      final token = data['token'] as String?;
+      if (token == null || token.isEmpty) return 'Token lipsă din răspuns.';
       await api.saveToken(token);
-      final me = await _fetchMe();
-      state = AsyncData(me);
-      if (me.status != AuthStatus.authenticated) {
-        return 'Nu s-a putut încărca profilul. Încearcă din nou.';
-      }
+      state = AsyncData(UserSummary.fromJson(data['user'] as Map<String, dynamic>));
       return null;
     } catch (e) {
       return extractApiError(e, 'Autentificare eșuată.');
@@ -76,10 +127,12 @@ class AuthNotifier extends AsyncNotifier<AuthState> {
   }
 
   Future<void> logout() async {
-    try { await api.dio.post('/api/player/logout'); } catch (_) {}
+    try {
+      await api.dio.post('/api/auth/logout');
+    } catch (_) {}
     await api.clearToken();
-    state = const AsyncData(AuthState(status: AuthStatus.unauthenticated));
+    state = const AsyncData(null);
   }
 }
 
-final authProvider = AsyncNotifierProvider<AuthNotifier, AuthState>(AuthNotifier.new);
+final authProvider = AsyncNotifierProvider<AuthNotifier, UserSummary?>(AuthNotifier.new);
