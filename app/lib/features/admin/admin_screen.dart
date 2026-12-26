@@ -1,10 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 import '../../core/api/api_client.dart';
-import '../../core/auth/auth_provider.dart';
 import '../../core/theme/app_theme.dart';
 import '../../shared/widgets/mc_item.dart';
 
@@ -57,7 +57,7 @@ class _AdminScreenState extends ConsumerState<AdminScreen>
         ),
       ),
       body: TabBarView(controller: _tabs, children: [
-        _ServerTab(ref: ref),
+        const _ServerTab(),
         _PlayersTab(ref: ref),
         const _ConsoleTab(),
       ]),
@@ -65,14 +65,26 @@ class _AdminScreenState extends ConsumerState<AdminScreen>
   }
 }
 
-class _ServerTab extends StatelessWidget {
-  final WidgetRef ref;
-  const _ServerTab({required this.ref});
+class _ServerTab extends ConsumerStatefulWidget {
+  const _ServerTab();
+
+  @override
+  ConsumerState<_ServerTab> createState() => _ServerTabState();
+}
+
+class _ServerTabState extends ConsumerState<_ServerTab> {
+  final _msgCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _msgCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final status = ref.watch(_adminStatusProvider);
-    final msgCtrl = TextEditingController();
+    final msgCtrl = _msgCtrl;
 
     return status.when(
       loading: () => const Center(child: CircularProgressIndicator()),
@@ -280,7 +292,9 @@ class _ConsoleTabState extends State<_ConsoleTab> {
   final _cmdCtrl = TextEditingController();
   final _scroll  = ScrollController();
   WebSocketChannel? _ws;
+  StreamSubscription? _sub;
   bool _connected = false;
+  static const int _maxLines = 500;
 
   @override
   void initState() {
@@ -289,16 +303,18 @@ class _ConsoleTabState extends State<_ConsoleTab> {
   }
 
   Future<void> _connect() async {
+    await _sub?.cancel();
+    await _ws?.sink.close();
     final token = await api.getToken();
-    if (token == null) return;
+    if (token == null || !mounted) return;
     try {
       _ws = WebSocketChannel.connect(
-        Uri.parse('wss://mc.ice4legends.com/ws/console?token=$token'),
+        Uri.parse('$kWsBaseUrl/ws/console?token=${Uri.encodeQueryComponent(token)}'),
       );
-      setState(() => _connected = true);
-      _ws!.stream.listen(
+      if (mounted) setState(() => _connected = true);
+      _sub = _ws!.stream.listen(
         (msg) {
-          // Server sends JSON envelopes: {type, text}
+          if (!mounted) return;
           String line;
           try {
             final obj = jsonDecode(msg.toString()) as Map<String, dynamic>;
@@ -308,26 +324,37 @@ class _ConsoleTabState extends State<_ConsoleTab> {
           }
           final trimmed = line.trim();
           if (trimmed.isEmpty) return;
-          setState(() => _lines.add(trimmed));
+          setState(() {
+            _lines.add(trimmed);
+            if (_lines.length > _maxLines) {
+              _lines.removeRange(0, _lines.length - _maxLines);
+            }
+          });
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (_scroll.hasClients) _scroll.jumpTo(_scroll.position.maxScrollExtent);
           });
         },
-        onDone: () => setState(() => _connected = false),
-        onError: (_) => setState(() => _connected = false),
+        onDone: () { if (mounted) setState(() => _connected = false); },
+        onError: (_) { if (mounted) setState(() => _connected = false); },
       );
-    } catch (_) { setState(() => _connected = false); }
+    } catch (_) { if (mounted) setState(() => _connected = false); }
   }
 
   void _send() {
     final cmd = _cmdCtrl.text.trim();
     if (cmd.isEmpty || _ws == null) return;
-    _ws!.sink.add('{"cmd":"$cmd"}');
+    _ws!.sink.add(jsonEncode({'cmd': cmd}));
     _cmdCtrl.clear();
   }
 
   @override
-  void dispose() { _ws?.sink.close(); _cmdCtrl.dispose(); _scroll.dispose(); super.dispose(); }
+  void dispose() {
+    _sub?.cancel();
+    _ws?.sink.close();
+    _cmdCtrl.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {

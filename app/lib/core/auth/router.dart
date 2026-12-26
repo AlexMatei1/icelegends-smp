@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'auth_provider.dart';
@@ -22,19 +22,27 @@ import '../../features/auth/login_screen.dart';
 import '../../features/auth/register_screen.dart';
 import '../shell/main_shell.dart';
 
+class _RouterRefreshNotifier extends ChangeNotifier {
+  void refresh() => notifyListeners();
+}
+
 final routerProvider = Provider<GoRouter>((ref) {
-  final authAsync = ref.watch(authProvider);
+  final refreshNotifier = _RouterRefreshNotifier();
+  ref.listen<AsyncValue<AuthState>>(authProvider, (_, __) => refreshNotifier.refresh());
+  ref.onDispose(refreshNotifier.dispose);
 
   return GoRouter(
     initialLocation: '/dashboard',
+    refreshListenable: refreshNotifier,
     redirect: (context, state) {
-      final auth    = authAsync.valueOrNull;
+      final auth = ref.read(authProvider).valueOrNull;
       if (auth == null) return null;
       final loggedIn = auth.status == AuthStatus.authenticated;
-      final onAuth   = state.matchedLocation.startsWith('/login') ||
-          state.matchedLocation.startsWith('/register');
+      final loc = state.matchedLocation;
+      final onAuth = loc.startsWith('/login') || loc.startsWith('/register');
       if (!loggedIn && !onAuth) return '/login';
       if (loggedIn && onAuth) return '/dashboard';
+      if (loc.startsWith('/admin') && !auth.isAdmin) return '/dashboard';
       return null;
     },
     routes: [
@@ -48,7 +56,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(path: '/missions',      builder: (_, __) => const MissionsScreen()),
           GoRoute(path: '/leaderboard',   builder: (_, __) => const LeaderboardScreen()),
           GoRoute(path: '/more',          builder: (_, __) => const MoreScreen()),
-          // Accessible from More menu
+          // Accessible via push from More menu (enables iOS swipe-back + AppBar back button)
           GoRoute(path: '/bounties',      builder: (_, __) => const BountiesScreen()),
           GoRoute(path: '/stocks',        builder: (_, __) => const StocksScreen()),
           GoRoute(path: '/capsule',       builder: (_, __) => const CapsuleScreen()),

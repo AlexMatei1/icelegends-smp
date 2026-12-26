@@ -22,10 +22,10 @@ services:
     container_name: mc-mysql
     restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-icelegends_root}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
       MYSQL_DATABASE: luckperms
       MYSQL_USER: luckperms
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-icelegends_lp}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
     volumes:
       - ./mysql-data:/var/lib/mysql
     networks:
@@ -58,14 +58,14 @@ services:
       MOTD: ${MOTD:-IceLegends SMP}
       DIFFICULTY: ${DIFFICULTY:-normal}
       GAMEMODE: ${GAMEMODE:-survival}
-      ONLINE_MODE: "false"
+      ONLINE_MODE: ${ONLINE_MODE:-true}
       SPAWN_PROTECTION: "0"
       VIEW_DISTANCE: "6"
       SIMULATION_DISTANCE: "4"
       ENABLE_RCON: "true"
-      RCON_PASSWORD: ${RCON_PASSWORD}
+      RCON_PASSWORD: ${RCON_PASSWORD:?Set RCON_PASSWORD in .env}
       RCON_PORT: "25575"
-      MAX_TICK_TIME: "-1"
+      MAX_TICK_TIME: "60000"
       TZ: ${TZ:-Europe/Bucharest}
       JVM_OPTS: *jvm-flags
     ports:
@@ -101,17 +101,17 @@ services:
       PORT: 3000
       RCON_HOST: mc
       RCON_PORT: 25575
-      RCON_PASSWORD: ${RCON_PASSWORD}
-      JWT_SECRET: ${PANEL_JWT_SECRET}
-      ADMIN_PASSWORD: ${PANEL_ADMIN_PASSWORD}
+      RCON_PASSWORD: ${RCON_PASSWORD:?Set RCON_PASSWORD in .env}
+      JWT_SECRET: ${PANEL_JWT_SECRET:?Set PANEL_JWT_SECRET in .env}
+      ADMIN_PASSWORD: ${PANEL_ADMIN_PASSWORD:?Set PANEL_ADMIN_PASSWORD in .env}
+      OWNER_USERNAME: ${OWNER_USERNAME:-}
+      CORS_ORIGIN: ${CORS_ORIGIN:-https://mc.ice4legends.com}
       MC_LOG_PATH: /mc-logs/latest.log
       MC_DATA_PATH: /mc-data
     volumes:
       - ./data/logs:/mc-logs:ro
       - ./data:/mc-data:ro
       - panel-data:/app/data
-      - ./panel/server.js:/app/server.js        # live — node --watch auto-restarts
-      - ./panel/public:/app/public              # live — static files served directly
     networks:
       - mc-internal
     mem_limit: 256m

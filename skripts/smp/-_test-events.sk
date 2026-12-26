@@ -1,2 +1,0 @@
-on item fish:
-    broadcast "ok"

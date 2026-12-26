@@ -39,7 +39,7 @@ command /report <player> <text>:
         # Notifica staff online
         set {_notified} to 0
         loop all players:
-            if loop-player has permission "smp.admin":
+            if loop-player has permission "smp.staff":
                 send colored "" to loop-player
                 send colored "{@PREFIX} &c[#%{_id}%] &b%player% &7a raportat &c%arg-1% &8— &7%arg-2%" to loop-player
                 send colored "{@PREFIX} &7/reports &8pentru lista completa." to loop-player
@@ -50,7 +50,7 @@ command /report <player> <text>:
             send colored "{@PREFIX} &7Niciun staff online, dar raportul a fost inregistrat." to player
 
 command /reports [<text>]:
-    permission: smp.admin
+    permission: smp.staff
     description: Afiseaza rapoartele recente.
     trigger:
         set {_count} to {report::count} ? 0
@@ -69,10 +69,10 @@ command /reports [<text>]:
                             set {_status} to "&c[Nou]"
                         send colored "  &8#%{_i}% %{_status}% &b%{report::%{_i}%::reporter}% &7→ &c%{report::%{_i}%::target}% &8— &7%{report::%{_i}%::reason}%" to player
                         add 1 to {_shown}
-        send colored "&8/reports resolve <id> &7— marcheaza ca rezolvat" to player
+        send colored "&8/rresolve <id> &7— marcheaza ca rezolvat" to player
 
 command /rresolve <number>:
-    permission: smp.admin
+    permission: smp.staff
     description: Marcheaza un raport ca rezolvat.
     trigger:
         set {_id} to arg-1

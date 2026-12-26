@@ -24,7 +24,7 @@ class PlayerAvatar extends StatelessWidget {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(size * 0.22 - 1.5),
         child: CachedNetworkImage(
-          imageUrl: 'https://craftatar.com/avatars/$uuid?size=64&overlay',
+          imageUrl: 'https://crafatar.com/avatars/$uuid?size=64&overlay',
           width: size,
           height: size,
           fit: BoxFit.cover,

@@ -1,30 +1,71 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
-import 'package:flutter/material.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
-
-import 'package:icelegends_app/main.dart';
+import 'package:icelegends_app/core/api/api_client.dart';
+import 'package:icelegends_app/core/auth/auth_provider.dart';
+import 'package:icelegends_app/shared/models/clan.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  group('Clan.fromJson', () {
+    test('parses integer member count', () {
+      final clan = Clan.fromJson({
+        'id': 1,
+        'name': 'FrostGuard',
+        'tag': 'ICE',
+        'owner_name': 'Alex',
+        'description': 'Clan de test',
+        'members': 5,
+        'wins': 3,
+      });
+      expect(clan.members, 5);
+      expect(clan.memberList, isEmpty);
+    });
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    test('parses List of ClanMember without throwing TypeError', () {
+      final clan = Clan.fromJson({
+        'id': 2,
+        'name': 'Glacier',
+        'tag': 'GLC',
+        'owner_name': 'Alex',
+        'members': [
+          {
+            'uuid': '00000000-0000-0000-0000-000000000001',
+            'username': 'Alex',
+            'role': 'leader',
+            'joined_at': 1700000000,
+          },
+        ],
+        'wins': 1,
+      });
+      expect(clan.members, 1);
+      expect(clan.memberList.length, 1);
+      expect(clan.memberList.first.username, 'Alex');
+    });
+  });
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+  group('AuthState.isAdmin', () {
+    test('returns true only for staff roles', () {
+      expect(const AuthState(status: AuthStatus.authenticated, role: 'player').isAdmin, isFalse);
+      expect(const AuthState(status: AuthStatus.authenticated, role: 'moderator').isAdmin, isTrue);
+      expect(const AuthState(status: AuthStatus.authenticated, role: 'admin').isAdmin, isTrue);
+      expect(const AuthState(status: AuthStatus.authenticated, role: 'owner').isAdmin, isTrue);
+    });
+  });
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+  group('extractApiError', () {
+    test('extracts server error string from DioException', () {
+      final err = DioException(
+        requestOptions: RequestOptions(path: '/test'),
+        response: Response(
+          requestOptions: RequestOptions(path: '/test'),
+          statusCode: 400,
+          data: {'error': 'Fonduri insuficiente.'},
+        ),
+      );
+      expect(extractApiError(err), 'Fonduri insuficiente.');
+    });
+
+    test('returns fallback for non-Dio errors', () {
+      expect(extractApiError(Exception('boom'), 'Fallback'), 'Fallback');
+    });
   });
 }

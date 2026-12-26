@@ -28,6 +28,12 @@ command /vanish:
             send colored "{@SC_PREFIX} &7Esti invizibil pentru toti jucatorii (inclusiv staff)." to player
 
 on join:
+    # Reaplica locatia de freeze la reconectare daca jucatorul e inghetat
+    if {staff::frozen::%player's uuid%} is true:
+        if {staff::frozen_loc::%player's uuid%} is not set:
+            set {staff::frozen_loc::%player's uuid%} to player's location
+        teleport player to {staff::frozen_loc::%player's uuid%}
+        send colored "{@SC_PREFIX} &c❄ Esti in continuare inghetat! Contacteaza staff pe Discord." to player
     # Reaplica vanish dupa reconectare
     if {staff::vanish::%player's uuid%} is true:
         hide player from all players
@@ -70,6 +76,25 @@ command /freeze <player>:
                 if loop-player has permission "smp.staff":
                     if loop-player is not player:
                         send colored "{@SC_PREFIX} &b%player% &7a inghetat pe &b%{_t}%&7." to loop-player
+
+# Blocheaza comenzi/interactiuni pentru jucatorii inghetati
+on command:
+    if {staff::frozen::%player's uuid%} is true:
+        if command is not "msg" or "r" or "sc" or "stafflist":
+            cancel event
+            send colored "{@SC_PREFIX} &cNu poti folosi comenzi cat timp esti inghetat." to player
+
+on break:
+    if {staff::frozen::%player's uuid%} is true:
+        cancel event
+
+on place:
+    if {staff::frozen::%player's uuid%} is true:
+        cancel event
+
+on drop:
+    if {staff::frozen::%player's uuid%} is true:
+        cancel event
 
 # Mentine jucatorii inghetati in loc (la fiecare 10 ticks)
 every 10 ticks:
@@ -135,5 +160,6 @@ command /stafflist:
 # ── Cleanup pe quit ───────────────────────────────────────────
 
 on quit:
-    # Pastreaza frozen in persistenta — jucatorul ramanea frozen si dupa reconectare
-    delete {staff::frozen_loc::%player's uuid%}
+    # Pastreaza atat frozen cat si frozen_loc in persistenta pentru a preveni bypass-ul la relog
+    if {staff::frozen::%player's uuid%} is not true:
+        delete {staff::frozen_loc::%player's uuid%}

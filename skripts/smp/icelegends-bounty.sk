@@ -35,7 +35,9 @@ command /icl_bounty_clear <text>:
 on death:
     if attacker is a player:
         if victim is a player:
-            if world of victim is world "world":
+            if attacker is victim:
+                stop
+            if world of victim is world "world" or world "world_nether" or world "world_the_end":
                 set {_victim} to victim's name
                 set {_killer} to attacker's name
                 if {bounty::%{_victim}%} is set:

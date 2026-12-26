@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../core/api/api_client.dart';
 import '../../core/theme/app_theme.dart';
 import '../../shared/widgets/ice_background.dart';
@@ -98,12 +99,18 @@ class VoteScreen extends ConsumerWidget {
                     ],
                   )),
                   GestureDetector(
-                    onTap: () {
-                      Clipboard.setData(ClipboardData(text: site.url));
-                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                        content: Text('Link copiat! Deschide în browser.',
-                            style: GoogleFonts.inter(color: AppColors.textPrimary)),
-                      ));
+                    onTap: () async {
+                      final uri = Uri.parse(site.url);
+                      final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+                      if (!launched && context.mounted) {
+                        await Clipboard.setData(ClipboardData(text: site.url));
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                            content: Text('Link copiat! Deschide în Safari.',
+                                style: GoogleFonts.inter(color: AppColors.textPrimary)),
+                          ));
+                        }
+                      }
                     },
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),

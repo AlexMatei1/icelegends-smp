@@ -23,11 +23,18 @@ class AuthState {
 class AuthNotifier extends AsyncNotifier<AuthState> {
   @override
   Future<AuthState> build() async {
+    api.onUnauthorized = forceLogout;
     final token = await api.getToken();
     if (token == null) {
       return const AuthState(status: AuthStatus.unauthenticated);
     }
     return _fetchMe();
+  }
+
+  void forceLogout() {
+    if (state.valueOrNull?.status != AuthStatus.unauthenticated) {
+      state = const AsyncData(AuthState(status: AuthStatus.unauthenticated));
+    }
   }
 
   Future<AuthState> _fetchMe() async {
@@ -49,27 +56,28 @@ class AuthNotifier extends AsyncNotifier<AuthState> {
   Future<String?> login(String username, String password) async {
     try {
       final res = await api.dio.post('/api/player/login', data: {
-        'username': username,
+        'username': username.trim(),
         'password': password,
       });
       final token = res.data['token'] as String?;
-      if (token != null) {
-        await api.saveToken(token);
-        state = AsyncData(await _fetchMe());
-        return null;
+      if (token == null || token.isEmpty) {
+        return 'Răspuns invalid de la server.';
       }
-      // Panel sets cookie; also check Authorization header fallback
-      // If no token in body, try fetching me directly (cookie-based)
-      state = AsyncData(await _fetchMe());
+      await api.saveToken(token);
+      final me = await _fetchMe();
+      state = AsyncData(me);
+      if (me.status != AuthStatus.authenticated) {
+        return 'Nu s-a putut încărca profilul. Încearcă din nou.';
+      }
       return null;
-    } on Exception catch (e) {
-      return e.toString().replaceFirst('Exception: ', '');
+    } catch (e) {
+      return extractApiError(e, 'Autentificare eșuată.');
     }
   }
 
   Future<void> logout() async {
-    await api.clearToken();
     try { await api.dio.post('/api/player/logout'); } catch (_) {}
+    await api.clearToken();
     state = const AsyncData(AuthState(status: AuthStatus.unauthenticated));
   }
 }

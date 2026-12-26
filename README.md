@@ -1,371 +1,159 @@
 <div align="center">
 
-# ❄️ IceLegends SMP
+# ❄️ IceLegends SMP (v2 — iOS Edition)
 
-**A fully custom Romanian Minecraft survival server**  
-*Built from scratch — Flutter app · Node.js panel · 60+ Skript scripts · Docker stack*
+**A custom Romanian Minecraft Survival SMP ecosystem**  
+*iPhone Companion App (Flutter / iOS) · Node.js Web Panel & API · Custom Skript Engine · Docker Stack*
 
 <br/>
 
 [![Minecraft](https://img.shields.io/badge/PaperMC-26.1.2-62b447?style=for-the-badge&logo=minecraft&logoColor=white)](https://papermc.io)
-[![Flutter](https://img.shields.io/badge/Flutter-3.44-54C5F8?style=for-the-badge&logo=flutter&logoColor=white)](https://flutter.dev)
-[![Node.js](https://img.shields.io/badge/Node.js-Express-339933?style=for-the-badge&logo=node.js&logoColor=white)](https://nodejs.org)
+[![iOS](https://img.shields.io/badge/iPhone-iOS_Flutter-000000?style=for-the-badge&logo=apple&logoColor=white)](https://flutter.dev)
+[![Node.js](https://img.shields.io/badge/Node.js-20_Express-339933?style=for-the-badge&logo=node.js&logoColor=white)](https://nodejs.org)
 [![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://docker.com)
 [![Skript](https://img.shields.io/badge/Skript-2.15.3-7C3AED?style=for-the-badge)](https://skriptlang.org)
 
 <br/>
 
-🌐 **Server:** `mc.ice4legends.com` &nbsp;|&nbsp; 🖥️ **Panel:** `mc.ice4legends.com/player`
+🌐 **Minecraft Server:** `mc.ice4legends.com` &nbsp;|&nbsp; 🖥️ **Web Portal:** `https://mc.ice4legends.com/player`
 
 </div>
 
 ---
 
-## 📋 Table of Contents
+## 📋 What's Inside
 
-- [Overview](#-overview)
-- [Repository Structure](#-repository-structure)
-- [Flutter App](#-flutter-app)
-- [Web Panel](#-web-panel)
-- [Skript Scripts](#-skript-scripts)
-- [Docker Stack](#-docker-stack)
-- [Setup Guide](#-setup-guide)
-- [Environment Variables](#-environment-variables)
-
----
-
-## 🌟 Overview
-
-IceLegends SMP is a feature-rich Minecraft server built for the Romanian community. Every system — economy, bounties, clan wars, stock market, skills, daily quests — is custom-built with no paid gameplay plugins.
-
-<table>
-<tr>
-<td width="50%">
-
-**🎮 Gameplay Features**
-- 5-element skill system (Pamant · Foc · Viata · Apa · Vant)
-- Player-run stock market
-- Clan wars with kill tracking
-- Bounty hunting system
-- Daily contracts & quests
-- Auction house
-- Time Capsule messages
-- Custom economy with /pay, /balance
-
-</td>
-<td width="50%">
-
-**🛠️ Technical Highlights**
-- Full REST API with JWT auth
-- Live server console over WebSocket
-- Flutter app with glassmorphism UI
-- Minecraft PNG icon system (McItem)
-- Aurora gradient design language
-- Docker Compose orchestration
-- Cloudflare Tunnel for HTTPS/WSS
-- MariaDB + SQLite persistence
-
-</td>
-</tr>
-</table>
-
----
-
-## 📁 Repository Structure
+IceLegends SMP is a 4-part full-stack Minecraft project. For a complete deep-dive into how every component works and talks to each other, read **[`ARCHITECTURE.md`](ARCHITECTURE.md)**.
 
 ```
-icelegends-smp/
+icelegends SMP/
+├── 📱 app/                   iPhone (iOS) Flutter companion app (18 screens)
+│   ├── ios/                  Xcode project, Info.plist, LaunchScreen, Assets
+│   ├── lib/core/             API client (iOS Keychain), Auth, GoRouter, Ice Theme
+│   ├── lib/features/         Dashboard, Profile, Missions, Bounties, Wars, Stocks, Shop, Clans, Admin…
+│   ├── lib/shared/           Models & reusable widgets (IceCard, McItem, PlayerAvatar)
+│   └── test/                 Unit tests
 │
-├── 📱 app/                     Flutter Android app
-│   ├── lib/features/           14 screens (dashboard, profile, wars…)
-│   ├── lib/shared/widgets/     IceCard, IceBackground, McItem, PlayerAvatar
-│   └── lib/core/               Auth, routing, theme, API client
+├── 🖥️  panel/                Node.js Express REST API + WebSocket Console + Web Portal
+│   ├── server.js             REST API, SQLite (WAL), RCON bridge, WS console, cron jobs
+│   ├── Dockerfile            Production non-root Node 20 Alpine image with HEALTHCHECK
+│   └── public/player/        Unified web portal (HTML/CSS/JS)
 │
-├── 🖥️  panel/                   Node.js web panel
-│   ├── server.js               REST API + WebSocket console (~1200 lines)
-│   └── public/player/          Web UI (HTML/CSS/JS)
-│
-├── 📜 skripts/                  All Skript automation
-│   ├── smp/                    49 scripts — economy, combat, skills…
-│   ├── hub/                    7 scripts  — portals, cosmetics, NPCs…
-│   └── shop/                   5 scripts  — shop economy & display
-│
-├── ⚙️  plugin-configs/           Plugin YAML configurations
-│   └── luckperms, quests, mythicmobs, shopgui, towny, essentialsx…
-│
-├── 🔀 velocity/                 Velocity proxy (velocity.toml)
-├── 📦 config/                   Paper global & world-defaults
-├── 🐳 docker-compose.yml        Full Docker service stack
-└── 🔧 scripts/                  Deploy & maintenance shell scripts
+├── 📜 skripts/smp/           45 custom Skript gameplay scripts (single-server Multiverse)
+├── ⚙️  config/               Paper, Spigot & server.properties reference configs
+├── 🧩 plugin-configs/        Active plugin configs (LuckPerms, EssentialsX, Quests, MythicMobs, etc.)
+├── 🔧 scripts/               VPS setup, backup, LuckPerms & Paper update scripts
+├── 🐳 docker-compose.yml     Full Docker stack (PaperMC, MariaDB, Panel, playit.gg, Cloudflare)
+├── 📖 ARCHITECTURE.md        Full technical walkthrough of the codebase & v2 upgrades
+├── ✅ CHECKLIST.md           Pre-launch & season security checklist
+└── 📄 .env.example           Complete environment variables template
 ```
 
 ---
 
-## 📱 Flutter App
+## 📱 iPhone (iOS) Companion App
 
-A full-featured Android companion app for players, built with **Riverpod** state management, **GoRouter** navigation, and a custom ice-blue design system.
+Built with **Flutter**, **Riverpod**, **GoRouter**, and **iOS Keychain** (`flutter_secure_storage`), designed exclusively for iPhone with native swipe-back navigation, dark-ice aurora theme, and 120Hz ProMotion support.
 
-### Screens
+### Features (18 Screens)
+| Tab / Menu | Feature | Description |
+|---|---|---|
+| **Bottom Tabs** | Dashboard · Profile · Missions · Leaderboard · Menu | Live server status, 5-element skills radar, daily contracts, wealth/playtime rankings |
+| **Economy & PvP** | Bounties · Stocks · Shop · Wars · Clans | Place bounties, trade player stocks, buy items, declare 24h wars, manage clans |
+| **Community** | Social Feed · Announcements · Time Capsule · Vote · Ban Appeal | Friends & posts, staff news, scheduled in-game books, Safari vote links, ban appeals |
+| **Staff Only** | Admin Panel | Live TPS/RAM, online player kick/ban, server broadcast, live WebSocket RCON console |
 
-| Screen | Icon | Description |
-|--------|------|-------------|
-| Dashboard | 💎 diamond | Live server status · stats · activity feed |
-| Profile | 🏺 totem | Skills radar · balance · playtime · achievements |
-| Misiuni | ➡️ arrow | Daily contracts with progress bar |
-| Clasament | 🥇 gold_ingot | Wealth & playtime leaderboard |
-| Bounty Board | 🏹 crossbow | Place & claim player bounties |
-| Războaie | ⚔️ diamond_sword | Declare & accept clan wars |
-| Stocks | 📊 gold_ingot | Player stock market — buy/sell shares |
-| Magazin | 💚 emerald | Item shop with category grid |
-| Clanuri | 🛡️ iron_chestplate | Create, join & manage clans |
-| Time Capsule | 🟢 ender_pearl | Send a message to your future self |
-| Vot | 📄 paper | Vote links for all listing sites |
-| Contestație Ban | 📖 book | Ban appeal form + history |
-| Anunțuri | 🗺️ map | Staff announcements feed |
-| Admin Panel | 🥚 dragon_egg | Server stats · online players · live console |
-
-### Design System
-
-```
-Colors:       Background #020810  ·  Ice Cyan #64DFDF  ·  Gold #FFD580
-              Green #64FFDA  ·  Red #FF5252  ·  Purple #CE93D8
-
-Fonts:        Exo 2 — headings & labels
-              Inter — body text & values
-
-Components:   IceCard      → glassmorphism blur card with colored border glow
-              IceBackground → static aurora with 3 radial gradient layers
-              McItem        → Minecraft PNG icons (pixel-art, FilterQuality.none)
-              PlayerAvatar  → Crafatar skin head with optional ice glow ring
-```
-
-### Build
+### Build & Run on iPhone / Simulator (macOS + Xcode)
 
 ```bash
 cd app
+
+# 1. Install Dart & iOS CocoaPods dependencies
 flutter pub get
-flutter build apk --release
-# Output: build/app/outputs/flutter-apk/app-release.apk
+cd ios && pod install && cd ..
 
-# Install wirelessly (ADB)
-adb connect 192.168.x.x:5555
-adb install -r app-release.apk
+# 2. Run on iOS Simulator or connected iPhone
+flutter run -d ios
+
+# Optional: point to a local/staging backend
+flutter run -d ios --dart-define=API_BASE_URL=http://localhost:3000
+
+# 3. Open in Xcode for Signing, Bundle ID, and TestFlight / App Store archive
+open ios/Runner.xcworkspace
+
+# 4. Run unit tests
+flutter test
 ```
+
+> **Xcode Setup Note:** Open `app/ios/Runner.xcworkspace`, select the **Runner** target → **Signing & Capabilities**, choose your Apple Developer Team, and set your unique Bundle Identifier (e.g. `com.icelegends.smp`).
 
 ---
 
-## 🖥️ Web Panel
-
-A Node.js server exposing a full REST API and a WebSocket console, with a player-facing web interface that matches the Flutter app's design language.
-
-### API Endpoints
-
-<details>
-<summary><b>Authentication</b></summary>
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| POST | `/api/auth/login` | Login → JWT token |
-| POST | `/api/auth/register` | Register new account |
-| GET | `/api/player/me` | Current player stats |
-
-</details>
-
-<details>
-<summary><b>Gameplay</b></summary>
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/api/status` | Live server status (RCON) |
-| GET/POST | `/api/bounties` | List / place bounties |
-| GET/POST | `/api/wars` | List wars / declare war |
-| POST | `/api/wars/:id/accept` | Accept a war challenge |
-| GET/POST | `/api/stocks` | Market listings / trade |
-| GET/POST | `/api/clans` | List clans / create clan |
-| GET/POST | `/api/capsules` | List / send time capsule |
-| GET/POST | `/api/appeals` | List / submit ban appeal |
-| GET/POST | `/api/player/missions/me` | Daily contracts |
-| GET | `/api/leaderboard` | Wealth & playtime rankings |
-| GET | `/api/events` | Recent server activity feed |
-
-</details>
-
-<details>
-<summary><b>Admin</b></summary>
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/api/player/admin/status` | TPS, RAM, online players |
-| POST | `/api/player/admin/broadcast` | Broadcast message to server |
-| POST | `/api/player/admin/players/:name/kick` | Kick player |
-| POST | `/api/player/admin/players/:name/ban` | Ban player |
-| `WSS` | `/ws/console` | Live console stream (mod+ only) |
-
-</details>
-
-### JWT Auth Model
+## 🐳 Server & Panel Stack (Docker)
 
 ```
-Player tokens  →  signed with  JWT_SECRET + '_player'
-Admin tokens   →  signed with  JWT_SECRET
-WebSocket      →  tries player token first, falls back to admin token
+iPhone App / Web Browser
+        │  HTTPS + WSS
+        ▼
+  cloudflared (Cloudflare Tunnel)
+        │
+        ▼
+  panel (Node.js 20 · SQLite WAL · Port 3000)
+        │  RCON (25575) + Read-only data volume
+        ▼
+  mc (PaperMC 26.1.2 · 3GB G1GC · Multiverse Hub+SMP+Shop) ──► mc-mysql (MariaDB 10.11)
+        ▲
+        │  TCP/UDP 25565
+  playit.gg Tunnel ◄── Minecraft Players
 ```
 
-### Run Locally
+### Quick Start (VPS / Docker)
 
 ```bash
-cd panel
-npm install
-node server.js
-# Listens on PORT from .env (default 3000)
-```
-
----
-
-## 📜 Skript Scripts
-
-All custom gameplay logic is written in **Skript** — zero Java plugins required beyond the base plugin set. 61 scripts across three servers.
-
-### SMP Server — 49 scripts
-
-| Script | What it does |
-|--------|-------------|
-| `icelegends-economy.sk` | Coin economy — /pay, /balance, transaction logs |
-| `icelegends-bounty.sk` | Bounty system — place, claim, auto-expire |
-| `icelegends-stats.sk` | Kill / death / playtime tracking, synced to panel DB |
-| `smp-skills.sk` | 5-element skill system with level progression |
-| `smp-combat.sk` | PvP rules, combat tag, custom death messages |
-| `smp-auction.sk` | In-game auction house |
-| `smp-quests.sk` | Daily contract tracking & rewards |
-| `icelegends-chat.sk` | Rank tags, chat format, @mentions |
-| `icelegends-staff.sk` | Staff tools — /mute, /warn, /freeze, /spy |
-| `icelegends-anticheat.sk` | Speed & reach violation detection |
-| `icelegends-backpack.sk` | Persistent portable backpack system |
-| `icelegends-logs.sk` | Admin activity log (all punishments & events) |
-| `icelegends-kit.sk` | Starter kit on first join |
-| `smp-bosses.sk` | Custom boss spawning & mechanics |
-| `smp-claims.sk` | Land claiming system |
-| `icelegends-weblink.sk` | In-game → panel sync bridge |
-| *(+ 33 more)* | See `skripts/smp/` |
-
-### Hub Server — 7 scripts
-
-`hub-portals` · `hub-cosmetics` · `hub-npcs` · `hub-leaderboard` · `hub-tablist` · `hub-core` · `hub-busola`
-
-### Shop Server — 5 scripts
-
-`shop-core` · `shop-economy` · `shop-primar` · `shop-hub` · `shop-setup`
-
----
-
-## 🐳 Docker Stack
-
-```
-┌─────────────────────────────────────────────────────┐
-│                    Docker Network                    │
-│                                                      │
-│  ┌──────────────┐    ┌──────────────┐               │
-│  │     mc       │    │    panel     │               │
-│  │ Paper 1.21.4 │    │   Node.js    │               │
-│  │   3GB heap   │    │  REST + WSS  │               │
-│  └──────┬───────┘    └──────┬───────┘               │
-│         │                   │                        │
-│  ┌──────┴───────┐    ┌──────┴───────┐               │
-│  │  mc-mysql    │    │  cloudflared │               │
-│  │ MariaDB 10.11│    │  CF Tunnel   │               │
-│  │  LuckPerms   │    │  HTTPS/WSS   │               │
-│  └──────────────┘    └──────────────┘               │
-│                      ┌──────────────┐               │
-│                      │    playit    │               │
-│                      │ Port Forward │               │
-│                      └──────────────┘               │
-└─────────────────────────────────────────────────────┘
-```
-
-| Container | Image | Role |
-|-----------|-------|------|
-| `mc` | `itzg/minecraft-server` | Paper 1.21.4 — 3GB heap, G1GC tuned |
-| `panel` | custom Dockerfile | Node.js REST API + web panel |
-| `mc-mysql` | `mariadb:10.11` | Database for LuckPerms |
-| `playit` | `playit-cloud/playit-agent` | Port forwarding for `mc.ice4legends.com` |
-| `cloudflared` | `cloudflare/cloudflared` | HTTPS + WebSocket tunnel |
-
----
-
-## 🚀 Setup Guide
-
-### Prerequisites
-
-- Docker & Docker Compose
-- Git
-
-### 1 — Clone & configure
-
-```bash
-git clone https://github.com/AlexMatei1/icelegends-smp.git
-cd icelegends-smp
+# 1. Configure secrets
 cp .env.example .env
-nano .env   # fill in all values
-```
+chmod 600 .env
+nano .env   # Fill in ALL values (JWT_SECRET, RCON_PASSWORD, MYSQL_*, tokens)
 
-### 2 — Start the stack
+# 2. Start the stack
+docker compose up -d --build
 
-```bash
-docker compose up -d
-```
-
-### 3 — Install plugins
-
-See `plugins/DOWNLOAD_LIST.md` for the full list. Drop JARs into `data/plugins/`.
-
-Key plugins required: `LuckPerms` · `EssentialsX` · `Vault` · `Skript` · `SkBee` · `SkQuery` · `AureliumSkills` · `MythicMobs` · `Towny` · `CoreProtect` · `ShopGUI+` · `DiscordSRV`
-
-### 4 — Deploy Skript scripts
-
-```bash
-# Copy scripts to the live server
-cp skripts/smp/*.sk   data/plugins/Skript/scripts/
-cp skripts/hub/*.sk   servers/hub/data/plugins/Skript/scripts/
-cp skripts/shop/*.sk  servers/shop/data/plugins/Skript/scripts/
-
-# Reload in-game
-/skript reload all
-```
-
-### 5 — Reload after panel changes
-
-```bash
-docker compose restart panel
+# 3. Deploy Skript scripts to the server
+cp skripts/smp/*.sk data/plugins/Skript/scripts/
+docker exec mc rcon-cli "sk reload all"
 ```
 
 ---
 
 ## 🔑 Environment Variables
 
-| Variable | Description |
-|----------|-------------|
-| `JWT_SECRET` | Secret key for JWT signing |
-| `MYSQL_ROOT_PASSWORD` | MariaDB root password |
-| `MYSQL_PASSWORD` | LuckPerms DB user password |
-| `RCON_PASSWORD` | Minecraft RCON password |
-| `RCON_PORT` | RCON port (default `25575`) |
-| `DISCORD_WEBHOOK_URL` | Discord notifications webhook |
-| `MAX_PLAYERS` | Server player cap |
-| `MOTD` | Server list message of the day |
+See [`.env.example`](.env.example) for the complete template. Key required variables:
 
-> ⚠️ **Never commit `.env`** — it is gitignored. Use `.env.example` as the template.
+| Variable | Required | Description |
+|---|---|---|
+| `PANEL_JWT_SECRET` | Yes | Random 32+ char hex secret for signing player/iOS JWTs |
+| `PANEL_ADMIN_PASSWORD` | Yes | Initial admin password |
+| `RCON_PASSWORD` | Yes | Internal RCON password (never expose port 25575) |
+| `MYSQL_ROOT_PASSWORD` / `MYSQL_PASSWORD` | Yes | MariaDB credentials for LuckPerms |
+| `ONLINE_MODE` | Yes | `true` (recommended) — set `false` only with an auth plugin |
+| `PLAYIT_SECRET_KEY` | Yes | playit.gg tunnel secret for Minecraft traffic |
+| `CLOUDFLARE_TUNNEL_TOKEN` | Yes | Cloudflare Tunnel token for `mc.ice4legends.com` |
+| `OWNER_USERNAME` | Optional | Minecraft username auto-promoted to `owner` on panel boot |
 
 ---
 
-## 📦 Required Plugins
+## 🛡️ Security & v2 Cleanup Summary
 
-See [`plugins/DOWNLOAD_LIST.md`](plugins/DOWNLOAD_LIST.md) for download links and versions.
+This v2 reset cleaned up legacy multi-server Velocity leftovers and patched critical issues:
+- **Removed dead/sensitive files:** Committed player userdata (`shared/`), legacy `velocity/`, duplicate `skripts/hub/` & `skripts/shop/`, stray Python patchers, legacy `panel/public/admin/`, and non-iOS Flutter platforms (`android/`, `linux/`, `windows/`, `macos/`, `web/`).
+- **Patched Skript exploits:** 64× Auction House item dupe, infinite Ancient Debris/crop skill dupe, negative `/sell` quantity, freeze relog bypass, self-kill bounty exploit, Nether/End XP exclusion, and `variables.csv` disk thrashing.
+- **Hardened Panel & Infra:** Fail-fast JWT validation, rate limiting, per-player mutexes (eliminating TOCTOU coin/stock/war double-spends), RCON injection validation, Paper 26.1.2 book component syntax, Stored XSS fixes, non-root Docker image, and re-enabled Paper watchdog (`MAX_TICK_TIME=60000`).
+- **Upgraded iPhone App:** Fixed `crafatar.com` avatar typo, WS JSON injection, `Clan.fromJson` crash, `logout()` token ordering, `GoRouter` rebuild bug + `/admin` guard, `url_launcher` for Safari vote links, iOS Keychain storage, Romanian `timeago`, 120fps scrolling optimization, and working unit tests.
 
 ---
 
 <div align="center">
 
-**© 2025 IceLegends / AlexMatei1** — All rights reserved.  
-Source code is provided for reference only. Do not redistribute without permission.
+**© 2025–2026 IceLegends / AlexMatei1**
 
 </div>

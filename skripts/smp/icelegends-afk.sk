@@ -1,48 +1,64 @@
 ## IceLegends — AFK System
 ## Marcare AFK dupa 5 minute, kick dupa 15 minute de inactivitate
+## Foloseste verificare periodica (5s) in loc de `on player move` pentru a evita disk thrashing pe variables.csv
 
 options:
     afk-after:  300   # secunde pana la AFK (5 min)
     kick-after: 900   # secunde pana la kick (15 min)
 
-every 1 second:
+every 5 seconds:
     loop all players:
-        add 1 to {afk::idle::%uuid of loop-player%}
+        set {_u} to "%uuid of loop-player%"
+        set {_loc} to location of loop-player
+        if {afk::lastloc::%{_u}%} is set:
+            if world of {_loc} is world of {afk::lastloc::%{_u}%}:
+                if distance between {_loc} and {afk::lastloc::%{_u}%} < 0.25:
+                    add 5 to {afk::idle::%{_u}%}
+                else:
+                    if {afk::%{_u}%} is true:
+                        set {afk::%{_u}%} to false
+                        broadcast "&7&o%loop-player% nu mai este AFK."
+                    set {afk::idle::%{_u}%} to 0
+            else:
+                set {afk::idle::%{_u}%} to 0
+        set {afk::lastloc::%{_u}%} to {_loc}
 
-        # Marcare AFK
-        if {afk::idle::%uuid of loop-player%} = {@afk-after}:
-            set {afk::%uuid of loop-player%} to true
-            broadcast "&7&o%loop-player% este acum AFK."
-            send action bar "&7[AFK] Misca-te pentru a iesi din modul AFK." to loop-player
+        if {afk::idle::%{_u}%} >= {@afk-after}:
+            if {afk::%{_u}%} is not true:
+                set {afk::%{_u}%} to true
+                broadcast "&7&o%loop-player% este acum AFK."
+                send action bar "&7[AFK] Misca-te pentru a iesi din modul AFK." to loop-player
 
-        # Kick dupa prea mult timp
-        if {afk::idle::%uuid of loop-player%} >= {@kick-after}:
-            kick loop-player due to "&b&lIceLegends%nl%&7Ai fost deconectat dupa 15 minute de inactivitate.%nl%&bRevino oricand!"
-
-on player move:
-    if {afk::idle::%uuid of player%} >= {@afk-after}:
-        if {afk::%uuid of player%} is true:
-            set {afk::%uuid of player%} to false
-            broadcast "&7&o%player% nu mai este AFK."
-    set {afk::idle::%uuid of player%} to 0
+        if {afk::idle::%{_u}%} >= {@kick-after}:
+            if loop-player does not have permission "smp.staff":
+                kick loop-player due to "&b&lIceLegends%nl%&7Ai fost deconectat dupa 15 minute de inactivitate.%nl%&bRevino oricand!"
 
 on chat:
-    if {afk::%uuid of player%} is true:
-        set {afk::%uuid of player%} to false
+    set {_u} to "%uuid of player%"
+    if {afk::%{_u}%} is true:
+        set {afk::%{_u}%} to false
         broadcast "&7&o%player% nu mai este AFK."
-    set {afk::idle::%uuid of player%} to 0
+    set {afk::idle::%{_u}%} to 0
 
 on command:
-    set {afk::idle::%uuid of player%} to 0
+    set {_u} to "%uuid of player%"
+    set {afk::idle::%{_u}%} to 0
+
+on quit:
+    set {_u} to "%uuid of player%"
+    delete {afk::%{_u}%}
+    delete {afk::idle::%{_u}%}
+    delete {afk::lastloc::%{_u}%}
 
 command /afk:
     description: Intri/iesi din modul AFK manual.
     trigger:
-        if {afk::%uuid of player%} is true:
-            set {afk::%uuid of player%} to false
-            set {afk::idle::%uuid of player%} to 0
+        set {_u} to "%uuid of player%"
+        if {afk::%{_u}%} is true:
+            set {afk::%{_u}%} to false
+            set {afk::idle::%{_u}%} to 0
             broadcast "&7&o%player% nu mai este AFK."
         else:
-            set {afk::%uuid of player%} to true
-            set {afk::idle::%uuid of player%} to {@afk-after}
+            set {afk::%{_u}%} to true
+            set {afk::idle::%{_u}%} to {@afk-after}
             broadcast "&7&o%player% este acum AFK."

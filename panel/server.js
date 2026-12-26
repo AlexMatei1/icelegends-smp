@@ -11,16 +11,86 @@ const fs = require('fs');
 const path = require('path');
 
 // ── Config ──────────────────────────────────────────────────
-const PORT        = parseInt(process.env.PORT || '3000');
-const RCON_HOST   = process.env.RCON_HOST || 'mc';
-const RCON_PORT   = parseInt(process.env.RCON_PORT || '25575');
-const RCON_PASS   = process.env.RCON_PASSWORD || '';
-const JWT_SECRET  = process.env.JWT_SECRET || 'change-me-in-env';
-const MC_LOG_PATH = process.env.MC_LOG_PATH || '/mc-logs/latest.log';
-const DATA_DIR    = process.env.MC_DATA_PATH || '/mc-data';
+const PORT           = parseInt(process.env.PORT || '3000', 10);
+const RCON_HOST      = process.env.RCON_HOST || 'mc';
+const RCON_PORT      = parseInt(process.env.RCON_PORT || '25575', 10);
+const RCON_PASS      = process.env.RCON_PASSWORD || '';
+const JWT_SECRET     = process.env.JWT_SECRET || '';
+const OWNER_USERNAME = (process.env.OWNER_USERNAME || '').trim();
+const IS_PROD        = process.env.NODE_ENV === 'production';
+const MC_LOG_PATH    = process.env.MC_LOG_PATH || '/mc-logs/latest.log';
+const DATA_DIR       = process.env.MC_DATA_PATH || '/mc-data';
+const DB_PATH        = process.env.PANEL_DB_PATH || '/app/data/panel.db';
+
+if (!JWT_SECRET || JWT_SECRET === 'change-me-in-env' || JWT_SECRET.length < 16) {
+  console.error('[panel] FATAL: JWT_SECRET must be set (min 16 chars) in environment.');
+  process.exit(1);
+}
+
+// ── Validation, Locking & Rate Limiting Helpers ─────────────
+const MC_USER_RE = /^[a-zA-Z0-9_]{3,16}$/;
+const isValidMcName = (s) => typeof s === 'string' && MC_USER_RE.test(s.trim());
+const sanitizeRconArg = (s, maxLen = 200) =>
+  String(s || '').replace(/[\r\n\x00-\x1f§]/g, '').trim().slice(0, maxLen);
+const parsePositiveInt = (val, min = 1, max = Number.MAX_SAFE_INTEGER) => {
+  const n = Number(val);
+  if (!Number.isSafeInteger(n) || n < min || n > max) return null;
+  return n;
+};
+const isRconPlayerMissing = (resp) =>
+  !resp || /no player was found|player not found|unknown player|error:/i.test(String(resp));
+
+const _playerLocks = new Map();
+async function withPlayerLock(key, fn) {
+  const prev = _playerLocks.get(key) || Promise.resolve();
+  let release;
+  const next = new Promise((r) => { release = r; });
+  _playerLocks.set(key, prev.then(() => next));
+  await prev;
+  try {
+    return await fn();
+  } finally {
+    release();
+    if (_playerLocks.get(key) === next) _playerLocks.delete(key);
+  }
+}
+
+function createRateLimiter(windowMs, maxHits) {
+  const hits = new Map();
+  setInterval(() => {
+    const now = Date.now();
+    for (const [k, v] of hits) if (now > v.resetAt) hits.delete(k);
+  }, windowMs).unref();
+  return (req, res, next) => {
+    const ip = req.headers['cf-connecting-ip'] || req.ip || 'unknown';
+    const now = Date.now();
+    let rec = hits.get(ip);
+    if (!rec || now > rec.resetAt) {
+      rec = { count: 0, resetAt: now + windowMs };
+      hits.set(ip, rec);
+    }
+    rec.count += 1;
+    if (rec.count > maxHits) {
+      return res.status(429).json({ error: 'Prea multe cereri. Încearcă din nou mai târziu.' });
+    }
+    next();
+  };
+}
+const authLimiter   = createRateLimiter(15 * 60 * 1000, 20);
+const publicLimiter = createRateLimiter(15 * 60 * 1000, 10);
+
+const COOKIE_OPTS = {
+  httpOnly: true,
+  sameSite: 'lax',
+  secure: IS_PROD,
+  maxAge: 7 * 86400000,
+};
 
 // ── Database ─────────────────────────────────────────────────
-const db = new Database('/app/data/panel.db');
+const db = new Database(DB_PATH);
+db.pragma('journal_mode = WAL');
+db.pragma('foreign_keys = ON');
+db.pragma('busy_timeout = 5000');
 db.exec(`
   CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -111,19 +181,19 @@ db.exec(`
     created_at INTEGER DEFAULT (unixepoch())
   );
 `);
-try { db.exec("ALTER TABLE appeals ADD COLUMN status TEXT NOT NULL DEFAULT 'pending'"); } catch {}
-try { db.exec("ALTER TABLE appeals ADD COLUMN staff_note TEXT DEFAULT ''"); } catch {}
-// Creare cont owner implicit dacă nu există niciun user
+// Creare cont owner implicit dacă nu există niciun user și ADMIN_PASSWORD e setat
 const userCount = db.prepare('SELECT COUNT(*) as c FROM users').get().c;
-if (userCount === 0) {
-  const hash = bcrypt.hashSync(process.env.ADMIN_PASSWORD || 'admin123', 10);
+if (userCount === 0 && process.env.ADMIN_PASSWORD) {
+  const hash = bcrypt.hashSync(process.env.ADMIN_PASSWORD, 12);
   db.prepare("INSERT INTO users (username,password,role) VALUES (?,?,?)").run('admin', hash, 'owner');
-  console.log('[panel] Creat user default: admin / (din ADMIN_PASSWORD sau "admin123")');
+  console.log('[panel] Creat user default: admin (parolă din ADMIN_PASSWORD).');
 }
 // Migrare: adaugă coloana role la player_accounts dacă lipseşte
 try { db.exec("ALTER TABLE player_accounts ADD COLUMN role TEXT NOT NULL DEFAULT 'player'"); } catch {}
-// Forţează rolul corect pentru Matei (owner server)
-db.prepare("UPDATE player_accounts SET role='owner' WHERE username='Matei'").run();
+// Opțional: promovează owner-ul configurat prin env OWNER_USERNAME
+if (OWNER_USERNAME && isValidMcName(OWNER_USERNAME)) {
+  db.prepare("UPDATE player_accounts SET role='owner' WHERE username=? COLLATE NOCASE").run(OWNER_USERNAME);
+}
 
 // ── RCON Manager ─────────────────────────────────────────────
 let rcon = null;
@@ -135,6 +205,7 @@ async function connectRcon() {
     await rcon.connect();
     rconReady = true;
     console.log('[rcon] Conectat.');
+    rcon.on('error', (err) => { rconReady = false; console.warn('[rcon] Socket error:', err.message); });
     rcon.on('end', () => { rconReady = false; setTimeout(connectRcon, 5000); });
     // Sync all active bounties into Skript variables on every (re)connect
     syncBountiesToSkript().catch(() => {});
@@ -163,9 +234,16 @@ async function rconCmd(cmd) {
 const app = express();
 const server = http.createServer(app);
 
-app.use(express.json());
+app.use(express.json({ limit: '100kb' }));
 app.use(cookieParser());
-app.use('/admin', express.static(path.join(__dirname, 'public/admin')));
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  next();
+});
+// Redirect legacy /admin to unified /player/admin
+app.get('/admin', (_req, res) => res.redirect(301, '/player/admin'));
 // Serve player pages with and without .html extension
 app.use('/player', express.static(path.join(__dirname, 'public/player'), { extensions: ['html'] }));
 app.use(express.static(path.join(__dirname, 'public')));
@@ -609,44 +687,42 @@ app.post('/api/player/claim', async (req, res) => {
 });
 
 // POST /api/player/login
-app.post('/api/player/login', (req, res) => {
+app.post('/api/player/login', authLimiter, (req, res) => {
   const { username, password } = req.body;
   if (!username || !password) return res.status(400).json({ error: 'Date incomplete.' });
-  const account = db.prepare('SELECT * FROM player_accounts WHERE username=?').get(username);
-  if (!account || !bcrypt.compareSync(password, account.password))
+  const account = db.prepare('SELECT * FROM player_accounts WHERE username=? COLLATE NOCASE').get(String(username).trim());
+  if (!account || !bcrypt.compareSync(String(password), account.password))
     return res.status(401).json({ error: 'Username sau parolă greșite.' });
-  // Re-sync LuckPerms role on every login
+  // Sync role from LuckPerms (allows both promotions and demotions) unless owner
   const lpGroup = getLpGroup(account.uuid);
-  const detected = lpGroup ? lpGroupToRole(lpGroup) : account.role || 'player';
-  const role = hasMinRole(account.role || 'player', detected) ? (account.role || 'player') : detected;
+  const role = account.role === 'owner'
+    ? 'owner'
+    : (lpGroup ? lpGroupToRole(lpGroup) : (account.role || 'player'));
   if (role !== account.role) db.prepare('UPDATE player_accounts SET role=? WHERE uuid=?').run(role, account.uuid);
   const t = jwt.sign({ uuid: account.uuid, username: account.username, role }, JWT_SECRET + '_player', { expiresIn: '7d' });
-  res.cookie('player_token', t, { httpOnly: true, sameSite: 'lax', maxAge: 7 * 86400000 });
+  res.cookie('player_token', t, COOKIE_OPTS);
+  // Keep `token` in response for native iOS app Bearer auth
   res.json({ ok: true, token: t, username: account.username, role });
 });
 
 // POST /api/player/logout
 app.post('/api/player/logout', (_req, res) => {
-  res.clearCookie('player_token');
+  res.clearCookie('player_token', COOKIE_OPTS);
   res.json({ ok: true });
 });
 
-// GET /api/player/me — role re-synced live from LuckPerms on every call
+// GET /api/player/me — role re-synced live from DB / LuckPerms on every call
 app.get('/api/player/me', playerAuth, (req, res) => {
   const vars = parseSkriptVars();
   const stats = buildStats(req.player.uuid, vars);
-  // Always read LuckPerms YAML for live role (handles rank changes without re-login)
-  const lpGroup  = getLpGroup(req.player.uuid);
-  const lpRole   = lpGroup ? lpGroupToRole(lpGroup) : 'player';
   const dbRecord = db.prepare('SELECT role FROM player_accounts WHERE uuid=?').get(req.player.uuid);
   const dbRole   = dbRecord?.role || 'player';
-  const jwtRole  = req.player.role || 'player';
-  // Use the highest privilege across JWT, DB, and live LuckPerms
-  const effectiveRole = [jwtRole, lpRole, dbRole].reduce((best, r) =>
-    ROLES.indexOf(r) > ROLES.indexOf(best) ? r : best, 'player');
-  // Persist if LP gave a higher role than DB has
-  if (ROLES.indexOf(lpRole) > ROLES.indexOf(dbRole)) {
-    db.prepare('UPDATE player_accounts SET role=? WHERE uuid=?').run(lpRole, req.player.uuid);
+  const lpGroup  = getLpGroup(req.player.uuid);
+  const effectiveRole = dbRole === 'owner'
+    ? 'owner'
+    : (lpGroup ? lpGroupToRole(lpGroup) : dbRole);
+  if (effectiveRole !== dbRole) {
+    db.prepare('UPDATE player_accounts SET role=? WHERE uuid=?').run(effectiveRole, req.player.uuid);
   }
   res.json({ username: req.player.username, uuid: req.player.uuid, role: effectiveRole, stats });
 });
@@ -843,31 +919,33 @@ app.get('/api/bounties/history', (_req, res) => {
 });
 
 app.post('/api/bounties', playerAuth, async (req, res) => {
-  const { target_name, amount } = req.body;
-  if (!target_name || !amount) return res.status(400).json({ error: 'Date incomplete.' });
-  const amt = parseInt(amount);
-  if (amt < 100) return res.status(400).json({ error: 'Bounty minim: 100 coins.' });
-  if (amt > 100000) return res.status(400).json({ error: 'Bounty maxim: 100000 coins.' });
+  const target_name = typeof req.body?.target_name === 'string' ? req.body.target_name.trim() : '';
+  const amt = parsePositiveInt(req.body?.amount, 100, 100000);
+  if (!isValidMcName(target_name)) return res.status(400).json({ error: 'Nume jucător invalid (3-16 caractere alfanumerice).' });
+  if (amt === null) return res.status(400).json({ error: 'Suma trebuie să fie un număr întreg între 100 și 100.000 coins.' });
   if (target_name.toLowerCase() === req.player.username.toLowerCase())
     return res.status(400).json({ error: 'Nu poți pune bounty pe tine însuți.' });
 
-  const bal = getBalance(req.player.uuid);
-  if (bal < amt) return res.status(400).json({ error: `Fonduri insuficiente. Balanța ta: ${Math.floor(bal)} coins.` });
+  await withPlayerLock(req.player.uuid, async () => {
+    const bal = getBalance(req.player.uuid);
+    if (bal < amt) return res.status(400).json({ error: `Fonduri insuficiente. Balanța ta: ${Math.floor(bal)} coins.` });
 
-  try {
-    await rconCmd(`essentials:eco take ${req.player.username} ${amt}`);
-  } catch (e) { return res.status(500).json({ error: 'Nu s-au putut deduce coins. Ești online pe server?' }); }
+    try {
+      const r = await rconCmd(`essentials:eco take ${req.player.username} ${amt}`);
+      if (isRconPlayerMissing(r)) return res.status(500).json({ error: 'Nu s-au putut deduce coins. Ești online pe server?' });
+    } catch { return res.status(500).json({ error: 'Nu s-au putut deduce coins. Ești online pe server?' }); }
 
-  db.prepare('INSERT INTO bounties (placer_uuid,placer_name,target_name,amount) VALUES (?,?,?,?)')
-    .run(req.player.uuid, req.player.username, target_name, amt);
-  pushEvent('BOUNTY', req.player.username, target_name, `${amt} coins`);
+    db.prepare('INSERT INTO bounties (placer_uuid,placer_name,target_name,amount) VALUES (?,?,?,?)')
+      .run(req.player.uuid, req.player.username, target_name, amt);
+    pushEvent('BOUNTY', req.player.username, target_name, `${amt} coins`);
 
-  // Sync to Skript so on-death handler can pay instantly
-  try { await rconCmd(`icl_bounty_set ${target_name} ${amt}`); } catch {}
-  // Notify target if online
-  try { await rconCmd(`essentials:msg ${target_name} &c[☠ Bounty] &7Cineva a pus o recompensa de &6${amt} coins &7pe capul tau! Fii precaut!`); } catch {}
+    // Sum all active bounties on target so Skript payout matches total
+    const totalBounty = db.prepare("SELECT COALESCE(SUM(amount),0) as s FROM bounties WHERE target_name=? COLLATE NOCASE AND status='active'").get(target_name).s;
+    try { await rconCmd(`icl_bounty_set ${target_name} ${totalBounty}`); } catch {}
+    try { await rconCmd(`essentials:msg ${target_name} &c[☠ Bounty] &7Cineva a pus o recompensa de &6${amt} coins &7pe capul tau! Total: &6${totalBounty} coins.`); } catch {}
 
-  res.json({ ok: true });
+    res.json({ ok: true, total: totalBounty });
+  });
 });
 
 app.delete('/api/bounties/:id', playerAuth, playerAdminAuth('moderator'), async (req, res) => {
@@ -923,56 +1001,76 @@ app.get('/api/stocks/holdings', playerAuth, (req, res) => {
 });
 
 app.post('/api/stocks/buy', playerAuth, async (req, res) => {
-  const { stock_uuid, shares } = req.body;
-  if (!stock_uuid || !shares || shares < 1) return res.status(400).json({ error: 'Date invalide.' });
+  const stock_uuid = typeof req.body?.stock_uuid === 'string' ? req.body.stock_uuid.trim() : '';
+  const shares = parsePositiveInt(req.body?.shares, 1, 1000);
+  if (!stock_uuid || shares === null) return res.status(400).json({ error: 'Date invalide (număr întreg de acțiuni >= 1).' });
   if (stock_uuid === req.player.uuid) return res.status(400).json({ error: 'Nu poți cumpăra propriile acțiuni.' });
 
-  syncStocks();
-  const stock = db.prepare('SELECT * FROM stocks WHERE uuid=?').get(stock_uuid);
-  if (!stock) return res.status(404).json({ error: 'Acțiune negăsită.' });
+  await withPlayerLock(req.player.uuid, async () => {
+    syncStocks();
+    const stock = db.prepare('SELECT * FROM stocks WHERE uuid=?').get(stock_uuid);
+    if (!stock) return res.status(404).json({ error: 'Acțiune negăsită.' });
 
-  const total = Math.round(stock.price * shares);
-  const bal = getBalance(req.player.uuid);
-  if (bal < total) return res.status(400).json({ error: `Fonduri insuficiente. Ai ${Math.floor(bal)} coins, cost: ${total}.` });
+    const total = Math.round(stock.price * shares);
+    const bal = getBalance(req.player.uuid);
+    if (bal < total) return res.status(400).json({ error: `Fonduri insuficiente. Ai ${Math.floor(bal)} coins, cost: ${total}.` });
 
-  const avail = stock.shares_out - (db.prepare('SELECT COALESCE(SUM(shares),0) as s FROM holdings WHERE stock_uuid=?').get(stock_uuid).s || 0);
-  if (shares > avail) return res.status(400).json({ error: `Disponibile doar ${avail} acțiuni.` });
+    const avail = stock.shares_out - (db.prepare('SELECT COALESCE(SUM(shares),0) as s FROM holdings WHERE stock_uuid=?').get(stock_uuid).s || 0);
+    if (shares > avail) return res.status(400).json({ error: `Disponibile doar ${avail} acțiuni.` });
 
-  try { await rconCmd(`essentials:eco take ${req.player.username} ${total}`); }
-  catch { return res.status(500).json({ error: 'Deducere coins eșuată. Ești online?' }); }
+    try {
+      const r = await rconCmd(`essentials:eco take ${req.player.username} ${total}`);
+      if (isRconPlayerMissing(r)) return res.status(500).json({ error: 'Deducere coins eșuată. Ești online?' });
+    } catch { return res.status(500).json({ error: 'Deducere coins eșuată. Ești online?' }); }
 
-  const existing = db.prepare('SELECT * FROM holdings WHERE investor_uuid=? AND stock_uuid=?').get(req.player.uuid, stock_uuid);
-  if (existing) {
-    const newAvg = (existing.avg_price * existing.shares + stock.price * shares) / (existing.shares + shares);
-    db.prepare('UPDATE holdings SET shares=shares+?, avg_price=? WHERE id=?').run(shares, newAvg, existing.id);
-  } else {
-    db.prepare('INSERT INTO holdings (investor_uuid,stock_uuid,shares,avg_price) VALUES (?,?,?,?)').run(req.player.uuid, stock_uuid, shares, stock.price);
-  }
-  pushEvent('STOCK_BUY', req.player.username, stock.name, `${shares}x @ ${stock.price}`);
-  res.json({ ok: true, total });
+    const existing = db.prepare('SELECT * FROM holdings WHERE investor_uuid=? AND stock_uuid=?').get(req.player.uuid, stock_uuid);
+    if (existing) {
+      const newAvg = (existing.avg_price * existing.shares + stock.price * shares) / (existing.shares + shares);
+      db.prepare('UPDATE holdings SET shares=shares+?, avg_price=? WHERE id=?').run(shares, newAvg, existing.id);
+    } else {
+      db.prepare('INSERT INTO holdings (investor_uuid,stock_uuid,shares,avg_price) VALUES (?,?,?,?)').run(req.player.uuid, stock_uuid, shares, stock.price);
+    }
+    pushEvent('STOCK_BUY', req.player.username, stock.name, `${shares}x @ ${stock.price}`);
+    res.json({ ok: true, total });
+  });
 });
 
 app.post('/api/stocks/sell', playerAuth, async (req, res) => {
-  const { stock_uuid, shares } = req.body;
-  if (!stock_uuid || !shares || shares < 1) return res.status(400).json({ error: 'Date invalide.' });
+  const stock_uuid = typeof req.body?.stock_uuid === 'string' ? req.body.stock_uuid.trim() : '';
+  const shares = parsePositiveInt(req.body?.shares, 1, 1000);
+  if (!stock_uuid || shares === null) return res.status(400).json({ error: 'Date invalide (număr întreg de acțiuni >= 1).' });
 
-  syncStocks();
-  const holding = db.prepare('SELECT * FROM holdings WHERE investor_uuid=? AND stock_uuid=?').get(req.player.uuid, stock_uuid);
-  if (!holding || holding.shares < shares) return res.status(400).json({ error: 'Acțiuni insuficiente.' });
+  await withPlayerLock(req.player.uuid, async () => {
+    syncStocks();
+    const holding = db.prepare('SELECT * FROM holdings WHERE investor_uuid=? AND stock_uuid=?').get(req.player.uuid, stock_uuid);
+    if (!holding || holding.shares < shares) return res.status(400).json({ error: 'Acțiuni insuficiente.' });
 
-  const stock = db.prepare('SELECT * FROM stocks WHERE uuid=?').get(stock_uuid);
-  const total = Math.round(stock.price * shares);
+    const stock = db.prepare('SELECT * FROM stocks WHERE uuid=?').get(stock_uuid);
+    if (!stock) return res.status(404).json({ error: 'Acțiune negăsită.' });
+    const total = Math.round(stock.price * shares);
 
-  try { await rconCmd(`essentials:eco give ${req.player.username} ${total}`); }
-  catch { return res.status(500).json({ error: 'Adăugare coins eșuată. Ești online?' }); }
+    // Deduct shares BEFORE paying out via RCON to prevent double-sell race
+    const prevShares = holding.shares;
+    const prevAvg = holding.avg_price;
+    if (holding.shares === shares) {
+      db.prepare('DELETE FROM holdings WHERE id=?').run(holding.id);
+    } else {
+      db.prepare('UPDATE holdings SET shares=shares-? WHERE id=?').run(shares, holding.id);
+    }
 
-  if (holding.shares === shares) {
-    db.prepare('DELETE FROM holdings WHERE id=?').run(holding.id);
-  } else {
-    db.prepare('UPDATE holdings SET shares=shares-? WHERE id=?').run(shares, holding.id);
-  }
-  pushEvent('STOCK_SELL', req.player.username, stock.name, `${shares}x @ ${stock.price}`);
-  res.json({ ok: true, total });
+    try {
+      const r = await rconCmd(`essentials:eco give ${req.player.username} ${total}`);
+      if (isRconPlayerMissing(r)) throw new Error('offline');
+    } catch {
+      // Rollback shares if payout failed
+      db.prepare('INSERT OR REPLACE INTO holdings (investor_uuid,stock_uuid,shares,avg_price) VALUES (?,?,?,?)')
+        .run(req.player.uuid, stock_uuid, prevShares, prevAvg);
+      return res.status(500).json({ error: 'Adăugare coins eșuată. Ești online?' });
+    }
+
+    pushEvent('STOCK_SELL', req.player.username, stock.name, `${shares}x @ ${stock.price}`);
+    res.json({ ok: true, total });
+  });
 });
 
 // ── Time Capsule ───────────────────────────────────────────────
@@ -982,10 +1080,11 @@ app.get('/api/capsules/mine', playerAuth, (req, res) => {
 });
 
 app.post('/api/capsules', playerAuth, (req, res) => {
-  const { to_name, message, delay_days } = req.body;
-  if (!to_name || !message) return res.status(400).json({ error: 'Date incomplete.' });
+  const to_name = typeof req.body?.to_name === 'string' ? req.body.to_name.trim() : '';
+  const message = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
+  if (!isValidMcName(to_name) || !message) return res.status(400).json({ error: 'Destinatar invalid sau mesaj gol.' });
   if (message.length > 500) return res.status(400).json({ error: 'Mesaj prea lung (max 500 caractere).' });
-  const days = [3, 7, 14, 30].includes(parseInt(delay_days)) ? parseInt(delay_days) : 7;
+  const days = [3, 7, 14, 30].includes(parseInt(req.body?.delay_days, 10)) ? parseInt(req.body.delay_days, 10) : 7;
   const deliver_at = Math.floor(Date.now() / 1000) + days * 86400;
   db.prepare('INSERT INTO time_capsules (from_uuid,from_name,to_name,message,deliver_at) VALUES (?,?,?,?,?)')
     .run(req.player.uuid, req.player.username, to_name, message, deliver_at);
@@ -993,16 +1092,18 @@ app.post('/api/capsules', playerAuth, (req, res) => {
   res.json({ ok: true, deliver_at });
 });
 
-// Deliver due capsules — called every 5 min by cron
+// Deliver due capsules — Paper 1.21+/26.1.2 item component syntax; retries if recipient is offline
 async function deliverCapsules() {
   const now = Math.floor(Date.now() / 1000);
   const due = db.prepare('SELECT * FROM time_capsules WHERE delivered=0 AND deliver_at <= ?').all(now);
   for (const c of due) {
-    const msg = c.message.replace(/'/g, '').replace(/"/g, '').replace(/\\/g, '').slice(0, 400);
+    if (!isValidMcName(c.to_name)) continue;
+    const msg = sanitizeRconArg(c.message, 400).replace(/['"\\]/g, '');
     const from = c.from_name.replace(/[^a-zA-Z0-9_]/g, '');
-    const bookNbt = `{pages:['{"text":"${msg}"}'],author:"${from}",title:"Capsula Timpului"}`;
+    const bookComponent = `[written_book_content={title:"Capsula Timpului",author:"${from}",pages:['"${msg}"']}]`;
     try {
-      await rconCmd(`give ${c.to_name} minecraft:written_book${bookNbt}`);
+      const resp = await rconCmd(`give ${c.to_name} minecraft:written_book${bookComponent}`);
+      if (isRconPlayerMissing(resp)) continue; // keep pending until player is online
       db.prepare('UPDATE time_capsules SET delivered=1 WHERE id=?').run(c.id);
       pushEvent('CAPSULE_DELIVERED', c.from_name, c.to_name, `${c.message.slice(0, 40)}...`);
     } catch {}
@@ -1022,63 +1123,78 @@ app.get('/api/wars/history', (_req, res) => {
 });
 
 app.post('/api/wars/declare', playerAuth, async (req, res) => {
-  const { target_name, stake } = req.body;
-  if (!target_name) return res.status(400).json({ error: 'Numește ținta.' });
-  const st = Math.max(0, Math.min(10000, parseInt(stake) || 0));
+  const target_name = typeof req.body?.target_name === 'string' ? req.body.target_name.trim() : '';
+  if (!isValidMcName(target_name)) return res.status(400).json({ error: 'Nume țintă invalid.' });
+  const st = parsePositiveInt(req.body?.stake ?? 0, 0, 10000);
+  if (st === null) return res.status(400).json({ error: 'Miză invalidă (0 - 10.000 coins).' });
   if (target_name.toLowerCase() === req.player.username.toLowerCase())
     return res.status(400).json({ error: 'Nu te poți război cu tine însuți.' });
 
-  const existing = db.prepare("SELECT id FROM wars WHERE (challenger_name=? OR target_name=?) AND status IN ('pending','active')").get(req.player.username, req.player.username);
-  if (existing) return res.status(400).json({ error: 'Ai deja un război activ sau în așteptare.' });
+  await withPlayerLock(req.player.uuid, async () => {
+    const existing = db.prepare("SELECT id FROM wars WHERE (challenger_name=? COLLATE NOCASE OR target_name=? COLLATE NOCASE OR challenger_name=? COLLATE NOCASE OR target_name=? COLLATE NOCASE) AND status IN ('pending','active')")
+      .get(req.player.username, req.player.username, target_name, target_name);
+    if (existing) return res.status(400).json({ error: 'Unul dintre jucători are deja un război activ sau în așteptare.' });
 
-  if (st > 0) {
-    const bal = getBalance(req.player.uuid);
-    if (bal < st) return res.status(400).json({ error: `Fonduri insuficiente pentru miză (${Math.floor(bal)} coins disponibili).` });
-    try { await rconCmd(`essentials:eco take ${req.player.username} ${st}`); } catch { return res.status(500).json({ error: 'Deducere miză eșuată. Ești online?' }); }
-  }
+    if (st > 0) {
+      const bal = getBalance(req.player.uuid);
+      if (bal < st) return res.status(400).json({ error: `Fonduri insuficiente pentru miză (${Math.floor(bal)} coins disponibili).` });
+      try {
+        const r = await rconCmd(`essentials:eco take ${req.player.username} ${st}`);
+        if (isRconPlayerMissing(r)) return res.status(500).json({ error: 'Deducere miză eșuată. Ești online?' });
+      } catch { return res.status(500).json({ error: 'Deducere miză eșuată. Ești online?' }); }
+    }
 
-  const target_uuid = getUuidByName(target_name);
-  db.prepare('INSERT INTO wars (challenger_uuid,challenger_name,target_name,target_uuid,stake) VALUES (?,?,?,?,?)')
-    .run(req.player.uuid, req.player.username, target_name, target_uuid || null, st);
+    const target_uuid = getUuidByName(target_name);
+    db.prepare('INSERT INTO wars (challenger_uuid,challenger_name,target_name,target_uuid,stake) VALUES (?,?,?,?,?)')
+      .run(req.player.uuid, req.player.username, target_name, target_uuid || null, st);
 
-  try { await rconCmd(`broadcast &8[&4Razboi&8] &c${req.player.username} &7a declarat razboi impotriva &c${target_name}&7! Miza: &6${st} coins&7. Accepta pe mc.ice4legends.com`); } catch {}
-  pushEvent('WAR_DECLARED', req.player.username, target_name, `miză ${st} coins`);
-  res.json({ ok: true });
+    try { await rconCmd(`broadcast &8[&4Razboi&8] &c${req.player.username} &7a declarat razboi impotriva &c${target_name}&7! Miza: &6${st} coins&7. Accepta pe mc.ice4legends.com`); } catch {}
+    pushEvent('WAR_DECLARED', req.player.username, target_name, `miză ${st} coins`);
+    res.json({ ok: true });
+  });
 });
 
 app.post('/api/wars/:id/accept', playerAuth, async (req, res) => {
-  const war = db.prepare('SELECT * FROM wars WHERE id=?').get(req.params.id);
-  if (!war) return res.status(404).json({ error: 'Război negăsit.' });
-  if (war.target_name.toLowerCase() !== req.player.username.toLowerCase())
-    return res.status(403).json({ error: 'Nu ești ținta acestui război.' });
-  if (war.status !== 'pending') return res.status(400).json({ error: 'Războiul nu mai e în așteptare.' });
+  await withPlayerLock(`war:${req.params.id}`, async () => {
+    const war = db.prepare('SELECT * FROM wars WHERE id=?').get(req.params.id);
+    if (!war) return res.status(404).json({ error: 'Război negăsit.' });
+    if (war.target_name.toLowerCase() !== req.player.username.toLowerCase())
+      return res.status(403).json({ error: 'Nu ești ținta acestui război.' });
+    if (war.status !== 'pending') return res.status(400).json({ error: 'Războiul nu mai e în așteptare.' });
 
-  if (war.stake > 0) {
-    const bal = getBalance(req.player.uuid);
-    if (bal < war.stake) return res.status(400).json({ error: `Fonduri insuficiente pentru miză egală (${war.stake} coins).` });
-    try { await rconCmd(`essentials:eco take ${req.player.username} ${war.stake}`); } catch { return res.status(500).json({ error: 'Deducere miză eșuată. Ești online?' }); }
-  }
+    if (war.stake > 0) {
+      const bal = getBalance(req.player.uuid);
+      if (bal < war.stake) return res.status(400).json({ error: `Fonduri insuficiente pentru miză egală (${war.stake} coins).` });
+      try {
+        const r = await rconCmd(`essentials:eco take ${req.player.username} ${war.stake}`);
+        if (isRconPlayerMissing(r)) return res.status(500).json({ error: 'Deducere miză eșuată. Ești online?' });
+      } catch { return res.status(500).json({ error: 'Deducere miză eșuată. Ești online?' }); }
+    }
 
-  const now = Math.floor(Date.now() / 1000);
-  db.prepare('UPDATE wars SET status=?,target_uuid=?,accepted_at=?,ends_at=? WHERE id=?')
-    .run('active', req.player.uuid, now, now + 86400, war.id);
+    const now = Math.floor(Date.now() / 1000);
+    db.prepare("UPDATE wars SET status='active',target_uuid=?,accepted_at=?,ends_at=? WHERE id=? AND status='pending'")
+      .run(req.player.uuid, now, now + 86400, war.id);
 
-  try { await rconCmd(`broadcast &8[&4Razboi&8] &c${req.player.username} &7a acceptat razboiul cu &c${war.challenger_name}&7! 24h de lupte incep acum!`); } catch {}
-  pushEvent('WAR_STARTED', war.challenger_name, req.player.username, `miză ${war.stake} coins`);
-  res.json({ ok: true });
+    try { await rconCmd(`broadcast &8[&4Razboi&8] &c${req.player.username} &7a acceptat razboiul cu &c${war.challenger_name}&7! 24h de lupte incep acum!`); } catch {}
+    pushEvent('WAR_STARTED', war.challenger_name, req.player.username, `miză ${war.stake} coins`);
+    res.json({ ok: true });
+  });
 });
 
 app.post('/api/wars/:id/decline', playerAuth, async (req, res) => {
-  const war = db.prepare('SELECT * FROM wars WHERE id=?').get(req.params.id);
-  if (!war || war.target_name.toLowerCase() !== req.player.username.toLowerCase() || war.status !== 'pending')
-    return res.status(400).json({ error: 'Acțiune invalidă.' });
-  if (war.stake > 0) {
-    try { await rconCmd(`essentials:eco give ${war.challenger_name} ${war.stake}`); } catch {}
-  }
-  db.prepare("UPDATE wars SET status='ended',winner_name=? WHERE id=?").run('REFUZAT', war.id);
-  pushEvent('WAR_DECLINED', req.player.username, war.challenger_name, '');
-  try { await rconCmd(`broadcast &8[&4Razboi&8] &c${req.player.username} &7a refuzat razboiul declarat de &c${war.challenger_name}&7.`); } catch {}
-  res.json({ ok: true });
+  await withPlayerLock(`war:${req.params.id}`, async () => {
+    const war = db.prepare('SELECT * FROM wars WHERE id=?').get(req.params.id);
+    if (!war || war.target_name.toLowerCase() !== req.player.username.toLowerCase() || war.status !== 'pending')
+      return res.status(400).json({ error: 'Acțiune invalidă.' });
+    const upd = db.prepare("UPDATE wars SET status='ended',winner_name=? WHERE id=? AND status='pending'").run('REFUZAT', war.id);
+    if (upd.changes === 0) return res.status(409).json({ error: 'Războiul a fost deja procesat.' });
+    if (war.stake > 0) {
+      try { await rconCmd(`essentials:eco give ${war.challenger_name} ${war.stake}`); } catch {}
+    }
+    pushEvent('WAR_DECLINED', req.player.username, war.challenger_name, '');
+    try { await rconCmd(`broadcast &8[&4Razboi&8] &c${req.player.username} &7a refuzat razboiul declarat de &c${war.challenger_name}&7.`); } catch {}
+    res.json({ ok: true });
+  });
 });
 
 // Check ended wars + pay winner
@@ -1280,12 +1396,17 @@ app.get('/api/admin/audit', auth, (_req, res) => {
 const wss = new WebSocket.Server({ server, path: '/ws/console' });
 
 wss.on('connection', (ws, req) => {
-  // Verificare token din query string
-  const url = new URL(req.url, `http://localhost`);
-  const token = url.searchParams.get('token');
+  // Support Bearer header, httpOnly cookie, or legacy query param
+  const url = new URL(req.url, 'http://localhost');
+  const cookieHeader = req.headers.cookie || '';
+  const cookieMatch = cookieHeader.match(/(?:^|;\s*)player_token=([^;]+)/);
+  const authHdr = req.headers.authorization || '';
+  const token = (authHdr.startsWith('Bearer ') ? authHdr.slice(7) : null)
+    || (cookieMatch ? decodeURIComponent(cookieMatch[1]) : null)
+    || url.searchParams.get('token');
+
   let wsUser;
   try {
-    // Accept both player tokens (JWT_SECRET + '_player') and legacy admin tokens
     try { wsUser = jwt.verify(token, JWT_SECRET + '_player'); }
     catch { wsUser = jwt.verify(token, JWT_SECRET); }
   } catch {
@@ -1299,25 +1420,29 @@ wss.on('connection', (ws, req) => {
 
   ws.send(JSON.stringify({ type: 'info', text: '[panel] Consolă conectată. Citesc log-ul serverului...' }));
 
-  // Tail latest.log
   let logFd = null;
+  let retryTimer = null;
+  let closed = false;
   let position = 0;
 
   function openLog() {
+    if (closed) return;
     try {
       const stat = fs.statSync(MC_LOG_PATH);
-      position = stat.size; // start de la sfârșitul fișierului
+      position = stat.size;
       logFd = fs.watch(MC_LOG_PATH, () => readNew());
     } catch (e) {
-      ws.send(JSON.stringify({ type: 'warn', text: `[panel] Log indisponibil: ${e.message}` }));
-      setTimeout(openLog, 5000);
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'warn', text: `[panel] Log indisponibil: ${e.message}` }));
+      }
+      retryTimer = setTimeout(openLog, 5000);
     }
   }
 
   function readNew() {
     try {
       const stat = fs.statSync(MC_LOG_PATH);
-      if (stat.size < position) position = 0; // rotire log
+      if (stat.size < position) position = 0;
       if (stat.size === position) return;
       const fd = fs.openSync(MC_LOG_PATH, 'r');
       const buf = Buffer.alloc(stat.size - position);
@@ -1334,24 +1459,35 @@ wss.on('connection', (ws, req) => {
 
   openLog();
 
-  // Comandă de la client → RCON
+  // Comandă de la client → RCON (doar admin/owner pot executa comenzi arbitrare)
   ws.on('message', async (data) => {
     try {
       const { cmd } = JSON.parse(data);
-      if (!cmd) return;
-      const blocked = ['stop'];
-      if (blocked.includes(cmd.split(' ')[0].toLowerCase())) {
+      const cleanCmd = sanitizeRconArg(cmd, 500);
+      if (!cleanCmd) return;
+      if (!hasMinRole(wsUser?.role || 'player', 'admin')) {
+        ws.send(JSON.stringify({ type: 'warn', text: '[panel] Doar admin/owner pot executa comenzi în consolă.' }));
+        return;
+      }
+      const baseCmd = cleanCmd.replace(/^\/+/, '').split(/\s+/)[0].split(':').pop().toLowerCase();
+      const blocked = ['stop', 'restart', 'reload', 'op', 'deop'];
+      if (blocked.includes(baseCmd) && wsUser.role !== 'owner') {
         ws.send(JSON.stringify({ type: 'warn', text: '[panel] Comandă blocată.' }));
         return;
       }
-      const result = await rconCmd(cmd);
-      ws.send(JSON.stringify({ type: 'result', text: `> ${cmd}\n${result}` }));
+      db.prepare('INSERT INTO audit_log (admin,action,detail) VALUES (?,?,?)').run(wsUser.username || 'staff', 'ws-console', cleanCmd);
+      const result = await rconCmd(cleanCmd);
+      ws.send(JSON.stringify({ type: 'result', text: `> ${cleanCmd}\n${result}` }));
     } catch (e) {
       ws.send(JSON.stringify({ type: 'error', text: e.message }));
     }
   });
 
-  ws.on('close', () => { if (logFd) { try { logFd.close(); } catch {} } });
+  ws.on('close', () => {
+    closed = true;
+    if (retryTimer) clearTimeout(retryTimer);
+    if (logFd) { try { logFd.close(); } catch {} }
+  });
 });
 
 // ── Global log tailer for structured events ───────────────────
@@ -1633,7 +1769,7 @@ app.get('/api/player/profile/:username', (req, res) => {
   try {
     const token = req.cookies?.player_token;
     if (token) {
-      const caller = require('jsonwebtoken').verify(token, process.env.JWT_SECRET + '_player');
+      const caller = jwt.verify(token, JWT_SECRET + '_player');
       const isFriend = areFriends(caller.username, username) || caller.username.toLowerCase() === username.toLowerCase();
       const posts = isFriend ? db.prepare(`
         SELECT p.id, p.content, p.created_at,
@@ -1681,7 +1817,8 @@ app.get('/api/shop', (_req, res) => res.json(getShopCatalog()));
 
 app.post('/api/shop/buy', playerAuth, async (req, res) => {
   const { itemId, qty } = req.body;
-  const amount = Math.max(1, Math.min(64, parseInt(qty) || 1));
+  const amount = parsePositiveInt(qty ?? 1, 1, 64);
+  if (amount === null) return res.status(400).json({ error: 'Cantitate invalidă (1-64).' });
   const meta = SHOP_META[itemId];
   if (!meta) return res.status(400).json({ error: 'Item inexistent' });
   const catalog = getShopCatalog();
@@ -1691,22 +1828,27 @@ app.post('/api/shop/buy', playerAuth, async (req, res) => {
   const username = req.player.username;
   const uuid = getUuidByName(username);
   if (!uuid) return res.status(404).json({ error: 'Cont negăsit' });
-  const vars = parseSkriptVars();
-  const stats = buildStats(uuid, vars);
-  if ((stats.balance || 0) < totalCost)
-    return res.status(400).json({ error: `Insuficienți coins. Ai ${Math.floor(stats.balance || 0).toLocaleString('ro-RO')} / ${totalCost.toLocaleString('ro-RO')} necesari.` });
-  try {
-    await rconCmd(`essentials:eco take ${username} ${totalCost}`);
+
+  await withPlayerLock(uuid, async () => {
+    const vars = parseSkriptVars();
+    const stats = buildStats(uuid, vars);
+    if ((stats.balance || 0) < totalCost)
+      return res.status(400).json({ error: `Insuficienți coins. Ai ${Math.floor(stats.balance || 0).toLocaleString('ro-RO')} / ${totalCost.toLocaleString('ro-RO')} necesari.` });
     try {
-      await rconCmd(`give ${username} ${itemId} ${amount}`);
+      const takeResp = await rconCmd(`essentials:eco take ${username} ${totalCost}`);
+      if (isRconPlayerMissing(takeResp)) {
+        return res.status(503).json({ error: 'Trebuie să fii online în joc pentru a cumpăra din portal.' });
+      }
+      const giveResp = await rconCmd(`give ${username} ${itemId} ${amount}`);
+      if (isRconPlayerMissing(giveResp)) {
+        await rconCmd(`essentials:eco give ${username} ${totalCost}`).catch(() => {});
+        return res.status(503).json({ error: 'Trebuie să fii online în joc pentru a cumpăra din portal.' });
+      }
+      res.json({ ok: true, spent: totalCost, item: meta.name, qty: amount });
     } catch {
-      await rconCmd(`essentials:eco give ${username} ${totalCost}`);
-      return res.status(503).json({ error: 'Trebuie să fii online în joc pentru a cumpăra din portal.' });
+      res.status(503).json({ error: 'Serverul nu este disponibil momentan.' });
     }
-    res.json({ ok: true, spent: totalCost, item: meta.name, qty: amount });
-  } catch {
-    res.status(503).json({ error: 'Serverul nu este disponibil momentan.' });
-  }
+  });
 });
 
 // ── Phase 2: Achievements ─────────────────────────────────────
@@ -1814,11 +1956,12 @@ setInterval(collectAnalytics, 5 * 60 * 1000);
 collectAnalytics();
 
 // ── Phase 4: Ban Appeals ──────────────────────────────────────
-app.post('/api/appeals', (req, res) => {
-  const { username, reason } = req.body;
-  if (!username || !reason) return res.status(400).json({ error: 'Completează toate câmpurile' });
-  if (reason.length < 20) return res.status(400).json({ error: 'Motivul trebuie să aibă minim 20 caractere' });
-  db.prepare('INSERT INTO ban_appeals (username,reason) VALUES (?,?)').run(username.trim(), reason.trim());
+app.post('/api/appeals', publicLimiter, (req, res) => {
+  const username = typeof req.body?.username === 'string' ? req.body.username.trim() : '';
+  const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
+  if (!isValidMcName(username)) return res.status(400).json({ error: 'Nume Minecraft invalid.' });
+  if (reason.length < 20 || reason.length > 1500) return res.status(400).json({ error: 'Motivul trebuie să aibă între 20 și 1500 caractere.' });
+  db.prepare('INSERT INTO ban_appeals (username,reason) VALUES (?,?)').run(username, reason);
   res.json({ ok: true });
 });
 
@@ -1841,7 +1984,9 @@ app.put('/api/player/admin/appeals/:id', playerAuth, playerAdminAuth('moderator'
     .run(status, req.player.username, staff_note||'', req.params.id);
   if (status === 'approved') {
     const appeal = db.prepare('SELECT username FROM ban_appeals WHERE id=?').get(req.params.id);
-    if (appeal) rconCmd(`essentials:unban ${appeal.username}`).catch(() => rconCmd(`pardon ${appeal.username}`).catch(()=>{}));
+    if (appeal && isValidMcName(appeal.username)) {
+      rconCmd(`essentials:unban ${appeal.username}`).catch(() => rconCmd(`pardon ${appeal.username}`).catch(()=>{}));
+    }
   }
   db.prepare('INSERT INTO audit_log (admin,action,detail) VALUES (?,?,?)').run(req.player.username, 'appeal-'+status, req.params.id);
   res.json({ ok: true });
@@ -1853,10 +1998,11 @@ app.get('/api/player/admin/broadcasts', playerAuth, playerAdminAuth('moderator')
 });
 
 app.post('/api/player/admin/broadcasts', playerAuth, playerAdminAuth('moderator'), (req, res) => {
-  const { message, fire_at } = req.body;
-  if (!message || !fire_at) return res.status(400).json({ error: 'Date incomplete' });
-  db.prepare('INSERT INTO scheduled_broadcasts (message,fire_at,created_by) VALUES (?,?,?)').run(message, parseInt(fire_at), req.player.username);
-  res.json({ ok: true });
+  const message = sanitizeRconArg(req.body?.message, 300);
+  const fireAt = parsePositiveInt(req.body?.fire_at, 1);
+  if (!message || fireAt === null) return res.status(400).json({ error: 'Date incomplete sau invalide.' });
+  const info = db.prepare('INSERT INTO scheduled_broadcasts (message,fire_at,created_by) VALUES (?,?,?)').run(message, fireAt, req.player.username);
+  res.json({ ok: true, id: info.lastInsertRowid });
 });
 
 app.delete('/api/player/admin/broadcasts/:id', playerAuth, playerAdminAuth('moderator'), (req, res) => {
@@ -2030,8 +2176,11 @@ app.post('/api/player/feed/like/:id', playerAuth, (req, res) => {
 // DELETE /api/player/feed/:id — delete own post
 app.delete('/api/player/feed/:id', playerAuth, (req, res) => {
   const me = req.player.username;
-  db.prepare("DELETE FROM feed_posts WHERE id=? AND author_name=?").run(parseInt(req.params.id), me);
-  db.prepare("DELETE FROM post_likes WHERE post_id=?").run(parseInt(req.params.id));
+  const postId = parsePositiveInt(req.params.id, 1);
+  if (postId === null) return res.status(400).json({ error: 'ID invalid.' });
+  const del = db.prepare("DELETE FROM feed_posts WHERE id=? AND author_name=?").run(postId, me);
+  if (del.changes === 0) return res.status(404).json({ error: 'Postare negăsită sau fără permisiune.' });
+  db.prepare("DELETE FROM post_likes WHERE post_id=?").run(postId);
   res.json({ ok: true });
 });
 
@@ -2039,17 +2188,21 @@ app.delete('/api/player/feed/:id', playerAuth, (req, res) => {
 // ── Staff Applications — public ───────────────────────────────
 
 // POST /api/apply
-app.post('/api/apply', (req, res) => {
-  const { username, age, position, about, experience, discord } = req.body;
-  if (!username || !position || !about || !experience || !discord)
-    return res.status(400).json({ error: 'Completează toate câmpurile obligatorii' });
+app.post('/api/apply', publicLimiter, (req, res) => {
+  const username = typeof req.body?.username === 'string' ? req.body.username.trim() : '';
+  const { age, position } = req.body;
+  const about = typeof req.body?.about === 'string' ? req.body.about.trim().slice(0, 2000) : '';
+  const experience = typeof req.body?.experience === 'string' ? req.body.experience.trim().slice(0, 2000) : '';
+  const discord = typeof req.body?.discord === 'string' ? req.body.discord.trim().slice(0, 64) : '';
+  if (!isValidMcName(username) || !position || !about || !experience || !discord)
+    return res.status(400).json({ error: 'Completează corect toate câmpurile obligatorii.' });
   if (!['helper','moderator','admin'].includes(position))
     return res.status(400).json({ error: 'Poziție invalidă' });
   if (about.length < 30) return res.status(400).json({ error: 'Secțiunea "Despre tine" e prea scurtă (min 30 caractere)' });
-  const recent = db.prepare("SELECT id FROM staff_applications WHERE username=? AND created_at > unixepoch()-2592000").get(username);
+  const recent = db.prepare("SELECT id FROM staff_applications WHERE username=? COLLATE NOCASE AND created_at > unixepoch()-2592000").get(username);
   if (recent) return res.status(429).json({ error: 'Ai aplicat deja în ultima lună' });
   db.prepare("INSERT INTO staff_applications (username,age,position,about,experience,discord) VALUES (?,?,?,?,?,?)")
-    .run(username, parseInt(age)||0, position, about, experience, discord);
+    .run(username, parseInt(age, 10) || 0, position, about, experience, discord);
   res.json({ ok: true, message: 'Aplicația a fost trimisă! Te vom contacta pe Discord.' });
 });
 

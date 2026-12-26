@@ -147,10 +147,19 @@ on damage:
             else if {_lv} >= 25:
                 set damage to damage * 0.7
 
+# ── Anti-dupe: track player-placed ores/debris ─────────────────
+
+on place:
+    if type of event-block is coal ore or deepslate coal ore or copper ore or deepslate copper ore or iron ore or deepslate iron ore or gold ore or deepslate gold ore or redstone ore or deepslate redstone ore or emerald ore or deepslate emerald ore or diamond ore or deepslate diamond ore or nether gold ore or nether quartz ore or ancient debris or melon or pumpkin:
+        set metadata value "icl_placed" of event-block to true
+
 # ── Mining — Pamant XP ─────────────────────────────────────────
 
 on mine:
-    if world of player is not world "world":
+    if world of player is not world "world" or world "world_nether" or world "world_the_end":
+        stop
+    if metadata value "icl_placed" of event-block is true:
+        delete metadata value "icl_placed" of event-block
         stop
     set {_xp} to 0
     set {_t} to type of event-block
@@ -188,10 +197,17 @@ on mine:
 # ── Farming — Viata XP ─────────────────────────────────────────
 
 on mine:
-    if world of player is not world "world":
+    if world of player is not world "world" or world "world_nether" or world "world_the_end":
+        stop
+    if metadata value "icl_placed" of event-block is true:
+        delete metadata value "icl_placed" of event-block
         stop
     set {_xp} to 0
     set {_t} to type of event-block
+    if {_t} is wheat or carrots or potatoes or beetroots or nether wart:
+        if "%block data of event-block%" does not contain "age=7":
+            if "%block data of event-block%" does not contain "age=3":
+                stop
     if {_t} is wheat or carrots or potatoes or beetroots or sugar cane:
         set {_xp} to 1
     if {_t} is melon or pumpkin:
@@ -211,7 +227,7 @@ on mine:
 
 on death:
     if attacker is a player:
-        if world of attacker is world "world":
+        if world of attacker is world "world" or world "world_nether" or world "world_the_end":
             set {_xp} to 0
             if victim is a zombie or husk or drowned:
                 set {_xp} to 2

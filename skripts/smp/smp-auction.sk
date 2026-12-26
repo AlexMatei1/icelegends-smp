@@ -67,8 +67,9 @@ function ahSell(p: player, price: number):
     if {_p}'s balance < {_tax}:
         send colored "{@PREFIX} &cNu ai destui coins pentru taxa de listare (&e%{_tax}% coins&c)." to {_p}
         stop
+    set {_price} to floor({_price})
     remove {_tax} from {_p}'s balance
-    remove 1 of {_item} from {_p}
+    set {_p}'s tool to air
     # Creeaza listing
     set {_id} to {ah::next_id}
     add 1 to {ah::next_id}
@@ -152,6 +153,8 @@ function expireAHListing(id: number):
 on inventory click:
     if name of player's current inventory starts with "&6&lAuction House":
         cancel event
+        if event-inventory is not player's current inventory:
+            stop
         set {_uuid} to "%player's uuid%"
         set {_slot} to event-slot
         if {_slot} is 45:
@@ -207,6 +210,8 @@ on inventory click:
 
     if name of player's current inventory is "&6&lAnunturile Mele":
         cancel event
+        if event-inventory is not player's current inventory:
+            stop
         set {_uuid} to "%player's uuid%"
         if "%event-clicktype%" contains "right":
             set {_slot} to event-slot

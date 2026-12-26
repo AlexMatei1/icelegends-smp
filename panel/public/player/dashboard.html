@@ -614,11 +614,15 @@ function setMsg(id, text, ok) {
   setTimeout(() => el.textContent = '', 4000);
 }
 
+function escHtml(s) {
+  return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+
 /* ── Analytics ───────────────────────────────────────────── */
 async function loadAnalytics() {
   const r = await api('/api/analytics');
   if (!r || !r.length) return;
-  const latest = r[0];
+  const latest = r[r.length - 1];
   const grid = document.getElementById('analyticsGrid');
   const ramPct = latest.mem_max ? Math.round(latest.mem_used/latest.mem_max*100) : 0;
   grid.innerHTML = `
@@ -636,7 +640,7 @@ async function loadAnalytics() {
     </div>
   `;
   const chart = document.getElementById('tpsChart');
-  const slice = r.slice(0,50).reverse();
+  const slice = r.slice(-50);
   const maxTPS = 20;
   chart.innerHTML = slice.map(p => {
     const h = Math.max(4, Math.round((p.tps||0)/maxTPS*64));
@@ -655,17 +659,17 @@ async function loadAppeals() {
   list.innerHTML = r.map(a => `
     <div style="background:rgba(255,255,255,.04);border:1px solid rgba(100,210,255,.1);border-radius:8px;padding:.8rem 1rem;margin-bottom:.6rem">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.3rem">
-        <strong>${a.username}</strong>
+        <strong>${escHtml(a.username)}</strong>
         <span style="font-size:.75rem;color:rgba(255,255,255,.4)">${new Date(a.submitted_at*1000).toLocaleDateString('ro-RO')}</span>
       </div>
-      <div style="font-size:.84rem;color:rgba(255,255,255,.6);margin-bottom:.5rem">${a.reason}</div>
+      <div style="font-size:.84rem;color:rgba(255,255,255,.6);margin-bottom:.5rem">${escHtml(a.reason)}</div>
       <div style="display:flex;gap:.4rem;align-items:center;flex-wrap:wrap">
-        <span style="font-size:.75rem;font-weight:600">${statusLabel[a.status]||a.status}</span>
+        <span style="font-size:.75rem;font-weight:600">${escHtml(statusLabel[a.status]||a.status)}</span>
         ${a.status==='pending' ? `
-          <button class="btn btn-green btn-sm" onclick="reviewAppeal(${a.id},'approved')">Acceptă</button>
-          <button class="btn btn-red btn-sm" onclick="reviewAppeal(${a.id},'rejected')">Respinge</button>
-          <input class="a-input" id="note-${a.id}" placeholder="Notă staff (opțional)" style="flex:1;min-width:120px;font-size:.8rem;padding:.3rem .6rem">
-        ` : `<span style="font-size:.75rem;color:rgba(255,255,255,.4)">${a.staff_note||''}</span>`}
+          <button class="btn btn-green btn-sm" onclick="reviewAppeal(${Number(a.id)},'approved')">Acceptă</button>
+          <button class="btn btn-red btn-sm" onclick="reviewAppeal(${Number(a.id)},'rejected')">Respinge</button>
+          <input class="a-input" id="note-${Number(a.id)}" placeholder="Notă staff (opțional)" style="flex:1;min-width:120px;font-size:.8rem;padding:.3rem .6rem">
+        ` : `<span style="font-size:.75rem;color:rgba(255,255,255,.4)">${escHtml(a.staff_note||'')}</span>`}
       </div>
     </div>
   `).join('');

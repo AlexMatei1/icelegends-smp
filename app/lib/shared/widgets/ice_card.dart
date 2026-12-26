@@ -10,6 +10,7 @@ class IceCard extends StatelessWidget {
   final VoidCallback? onTap;
   final double radius;
   final bool glow;
+  final bool blur;
 
   const IceCard({
     super.key,
@@ -20,26 +21,31 @@ class IceCard extends StatelessWidget {
     this.onTap,
     this.radius = 16,
     this.glow = false,
+    this.blur = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final bc = (borderColor ?? AppColors.ice).withOpacity(borderOpacity);
 
+    Widget inner = Container(
+      decoration: BoxDecoration(
+        color: const Color(0xFF060F20).withOpacity(blur ? 0.82 : 0.90),
+        borderRadius: BorderRadius.circular(radius),
+        border: Border.all(color: bc, width: 1),
+      ),
+      padding: padding ?? const EdgeInsets.all(16),
+      child: child,
+    );
+
     Widget card = ClipRRect(
       borderRadius: BorderRadius.circular(radius),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-        child: Container(
-          decoration: BoxDecoration(
-            color: const Color(0xFF060F20).withOpacity(0.82),
-            borderRadius: BorderRadius.circular(radius),
-            border: Border.all(color: bc, width: 1),
-          ),
-          padding: padding ?? const EdgeInsets.all(16),
-          child: child,
-        ),
-      ),
+      child: blur
+          ? BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+              child: inner,
+            )
+          : inner,
     );
 
     if (glow) {

@@ -57,7 +57,7 @@ class MoreScreen extends ConsumerWidget {
               itemCount: features.length,
               itemBuilder: (_, i) => _FeatureCard(
                 feature: features[i],
-                onTap: () => context.go(features[i].route),
+                onTap: () => context.push(features[i].route),
               ),
             ),
           ],

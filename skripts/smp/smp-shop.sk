@@ -587,8 +587,10 @@ command /shop [<text>]:
 # ── Handler click inventar ────────────────────────────────────
 
 on inventory click:
-    if name of event-inventory contains "[SMP]":
+    if name of player's current inventory contains "[SMP]":
         cancel event
+        if event-inventory is not player's current inventory:
+            stop
         if name of event-inventory is "§6§lSMP Shop [SMP]":
             if event-slot is 10:
                 deschideResurse(player)
@@ -685,6 +687,10 @@ command /sell [<number>]:
         set {_qty} to arg-1
         if arg-1 is not set:
             set {_qty} to {_maxQty}
+        set {_qty} to floor({_qty})
+        if {_qty} <= 0:
+            send "&cCantitatea trebuie sa fie cel putin 1." to player
+            stop
         if {_qty} > {_maxQty}:
             set {_qty} to {_maxQty}
         set {_have} to takeByMat(player, {_mat}, {_qty})

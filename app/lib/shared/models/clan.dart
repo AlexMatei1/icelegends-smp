@@ -40,16 +40,24 @@ class Clan {
     this.memberList = const [],
   });
 
-  factory Clan.fromJson(Map<String, dynamic> j) => Clan(
-        id:          (j['id'] as num).toInt(),
-        name:        j['name'] as String,
-        tag:         j['tag'] as String,
-        ownerName:   j['owner_name'] as String,
-        description: j['description'] as String? ?? '',
-        members:     (j['members'] as num?)?.toInt() ?? 0,
-        wins:        (j['wins'] as num?)?.toInt() ?? 0,
-        memberList:  (j['members'] is List)
-            ? (j['members'] as List).map((e) => ClanMember.fromJson(e as Map<String, dynamic>)).toList()
-            : [],
-      );
+  factory Clan.fromJson(Map<String, dynamic> j) {
+    final rawMembers = j['members'];
+    final parsedList = (rawMembers is List)
+        ? rawMembers.map((e) => ClanMember.fromJson(e as Map<String, dynamic>)).toList()
+        : const <ClanMember>[];
+    final memberCount = rawMembers is List
+        ? parsedList.length
+        : (rawMembers as num?)?.toInt() ?? 0;
+
+    return Clan(
+      id:          (j['id'] as num).toInt(),
+      name:        j['name'] as String? ?? '',
+      tag:         j['tag'] as String? ?? '',
+      ownerName:   j['owner_name'] as String? ?? '',
+      description: j['description'] as String? ?? '',
+      members:     memberCount,
+      wins:        (j['wins'] as num?)?.toInt() ?? 0,
+      memberList:  parsedList,
+    );
+  }
 }

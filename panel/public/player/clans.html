@@ -345,13 +345,13 @@ async function openClanModal(id) {
     const c = await r.json();
     const membersHtml = (c.members || []).map(m => `
       <div class="member-row">
-        <img class="member-avatar" src="https://mc-heads.net/avatar/${m.username}/32" alt="${m.username}">
+        <img class="member-avatar" src="https://mc-heads.net/avatar/${encodeURIComponent(m.username)}/32" alt="${esc(m.username)}">
         <span class="member-name">${esc(m.username)}</span>
         <span class="${m.role === 'leader' ? 'role-leader' : 'role-member'}">
           ${m.role === 'leader' ? '👑 Lider' : 'Membru'}
         </span>
         <span style="color:var(--muted);font-size:.72rem">
-          ${m.joined_at ? new Date(m.joined_at).toLocaleDateString('ro-RO') : ''}
+          ${m.joined_at ? new Date(m.joined_at * 1000).toLocaleDateString('ro-RO') : ''}
         </span>
       </div>`).join('');
 
@@ -363,7 +363,7 @@ async function openClanModal(id) {
       <div class="modal-sub">
         Lider: <strong style="color:#fff">${esc(c.owner_name)}</strong>
         &nbsp;·&nbsp; ${c.wins || 0} victorii
-        &nbsp;·&nbsp; Creat: ${c.created_at ? new Date(c.created_at).toLocaleDateString('ro-RO') : '—'}
+        &nbsp;·&nbsp; Creat: ${c.created_at ? new Date(c.created_at * 1000).toLocaleDateString('ro-RO') : '—'}
       </div>
       ${c.description ? `<p style="color:var(--muted);font-size:.86rem;margin-bottom:16px">${esc(c.description)}</p>` : ''}
       <div class="sec-label" style="margin-bottom:10px">Membri (${(c.members||[]).length})</div>
