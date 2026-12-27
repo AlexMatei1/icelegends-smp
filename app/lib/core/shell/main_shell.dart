@@ -1,6 +1,5 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../features/admin/admin_screen.dart';
 import '../../features/community/community_screen.dart';
@@ -120,6 +119,8 @@ class _MainShellState extends ConsumerState<MainShell> {
     ];
 
     final bottomInset = MediaQuery.of(context).padding.bottom;
+    final userLevel = user?.level ?? 1;
+    final hudArmor = user == null ? 0 : (10 + userLevel).clamp(12, 20);
     final xpPct = ((user?.xpProgress ?? 0) * 100).round();
 
     return Scaffold(
@@ -144,11 +145,19 @@ class _MainShellState extends ConsumerState<MainShell> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            // 10 Pixel Hearts + 10 Pixel Frost Armor Shields above the XP Bar
+            Padding(
+              padding: const EdgeInsets.fromLTRB(2, 0, 2, 4),
+              child: McHudStatusBars(
+                health: user == null ? 0 : 20,
+                armor: hudArmor,
+              ),
+            ),
             // Classic green Minecraft XP Bar sitting directly above the Hotbar
             Padding(
               padding: const EdgeInsets.fromLTRB(2, 0, 2, 5),
               child: McXpBar(
-                level: user?.level ?? 1,
+                level: userLevel,
                 progress: user?.xpProgress ?? 0,
                 height: 8,
                 rightLabel: '$xpPct% XP',
@@ -177,7 +186,6 @@ class _MainShellState extends ConsumerState<MainShell> {
                           active: i == safeIndex,
                           onTap: () {
                             if (i != safeIndex) {
-                              HapticFeedback.selectionClick();
                               setState(() => _index = i);
                             }
                           },

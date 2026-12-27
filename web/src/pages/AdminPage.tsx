@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -10,9 +10,11 @@ import {
   Send,
   ShieldAlert,
   Terminal,
+  Trash2,
   UserCheck,
 } from 'lucide-react';
 import { McCommandBlockIcon, McPlayerHead } from '../components/McIcons';
+import { OreButton, OreSwitch, type OreButtonVariant } from '../components/OreUi';
 import { McDivider, McWindow, McWindowHeader } from '../components/RpgFrame';
 import {
   api,
@@ -54,6 +56,7 @@ const EVENT_PRESETS: {
   description: string;
   multiplier: number;
   durationMinutes: number;
+  variant: OreButtonVariant;
 }[] = [
   {
     type: 'blizzard_surge',
@@ -61,6 +64,7 @@ const EVENT_PRESETS: {
     description: 'Extractoarele și resursele de gheață produc dublu!',
     multiplier: 2,
     durationMinutes: 60,
+    variant: 'ice',
   },
   {
     type: 'double_xp',
@@ -68,6 +72,7 @@ const EVENT_PRESETS: {
     description: 'Toate activitățile RPG oferă 2x XP.',
     multiplier: 2,
     durationMinutes: 90,
+    variant: 'emerald',
   },
   {
     type: 'frost_boss',
@@ -75,6 +80,7 @@ const EVENT_PRESETS: {
     description: 'Loot rar crescut la Contractele de Vânătoare.',
     multiplier: 2.5,
     durationMinutes: 45,
+    variant: 'purple',
   },
   {
     type: 'market_frenzy',
@@ -82,6 +88,7 @@ const EVENT_PRESETS: {
     description: 'Volatilitate ridicată și comisioane reduse pe piață.',
     multiplier: 1.5,
     durationMinutes: 60,
+    variant: 'gold',
   },
   {
     type: 'blood_moon',
@@ -89,6 +96,7 @@ const EVENT_PRESETS: {
     description: 'Recompense sporite pentru Bounty și Războaie.',
     multiplier: 3,
     durationMinutes: 30,
+    variant: 'crimson',
   },
 ];
 
@@ -142,6 +150,9 @@ export function AdminPage({ user, onToast }: AdminPageProps) {
 
   // RCON Console
   const [rconCmd, setRconCmd] = useState('');
+  const [autoScroll, setAutoScroll] = useState(true);
+  const [showTimestamps, setShowTimestamps] = useState(true);
+  const consoleContainerRef = useRef<HTMLDivElement | null>(null);
   const [consoleLines, setConsoleLines] = useState<ConsoleLine[]>([
     {
       id: 'welcome',
@@ -150,6 +161,12 @@ export function AdminPage({ user, onToast }: AdminPageProps) {
       text: '[Server] Consola RCON IceLegends v4 pregătită. Comenzile sunt auditate.',
     },
   ]);
+
+  useEffect(() => {
+    if (autoScroll && consoleContainerRef.current) {
+      consoleContainerRef.current.scrollTop = consoleContainerRef.current.scrollHeight;
+    }
+  }, [consoleLines, autoScroll]);
 
   useEffect(() => {
     let active = true;
@@ -466,20 +483,21 @@ export function AdminPage({ user, onToast }: AdminPageProps) {
             </div>
             <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
               {EVENT_PRESETS.map((p) => (
-                <button
+                <OreButton
                   key={p.type}
-                  type="button"
+                  variant={p.variant}
+                  size="md"
                   disabled={launchingEv}
                   onClick={() => launchEventPayload(p)}
-                  className="mc-slot p-3 text-left hover:border-[#C084FC]"
+                  className="flex-col items-start justify-between text-left normal-case"
                 >
-                  <p className="font-pixel text-[10px] font-bold leading-snug text-white">
+                  <span className="font-pixel text-[10px] font-bold uppercase leading-snug">
                     {p.title}
-                  </p>
-                  <p className="mt-1.5 font-mono text-[11px] font-bold text-[#FFFF55] num">
+                  </span>
+                  <span className="font-mono text-[11px] font-bold opacity-95 num">
                     {p.multiplier}x · {p.durationMinutes}m
-                  </p>
-                </button>
+                  </span>
+                </OreButton>
               ))}
             </div>
           </McWindow>
@@ -550,9 +568,9 @@ export function AdminPage({ user, onToast }: AdminPageProps) {
                   className="mc-input py-1.5 text-xs"
                 />
               </div>
-              <button type="submit" disabled={launchingEv} className="mc-btn-purple w-full py-2.5 text-[10px]">
+              <OreButton type="submit" variant="purple" size="md" fullWidth disabled={launchingEv}>
                 Lansează Command Block
-              </button>
+              </OreButton>
             </form>
 
             <form onSubmit={handleCreateAnnouncement} className="mc-window-wood space-y-3 p-4">
@@ -584,7 +602,7 @@ export function AdminPage({ user, onToast }: AdminPageProps) {
                   className="mc-input text-xs"
                 />
               </div>
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <select
                   value={annSeverity}
                   onChange={(e) =>
@@ -596,19 +614,16 @@ export function AdminPage({ user, onToast }: AdminPageProps) {
                   <option value="warning">Avertisment</option>
                   <option value="event">Eveniment</option>
                 </select>
-                <label className="flex items-center gap-2 text-xs text-[#FEF3C7]">
-                  <input
-                    type="checkbox"
-                    checked={annPinned}
-                    onChange={(e) => setAnnPinned(e.target.checked)}
-                    className="accent-[#FACC15]"
-                  />
-                  Pin
-                </label>
+                <OreSwitch
+                  checked={annPinned}
+                  onChange={setAnnPinned}
+                  label="Pin"
+                  description="Afixează sus"
+                />
               </div>
-              <button type="submit" disabled={postingAnn} className="mc-btn-gold w-full py-2.5 text-[10px]">
+              <OreButton type="submit" variant="gold" size="md" fullWidth disabled={postingAnn}>
                 {postingAnn ? '...' : 'Publică Anunțul'}
-              </button>
+              </OreButton>
             </form>
           </div>
         </div>
@@ -619,18 +634,14 @@ export function AdminPage({ user, onToast }: AdminPageProps) {
         <div className="space-y-3">
           <div className="flex flex-wrap gap-1.5">
             {(['', 'open', 'in_progress', 'resolved', 'dismissed'] as const).map((st) => (
-              <button
+              <OreButton
                 key={st || 'all'}
-                type="button"
+                variant={ticketFilter === st ? 'purple' : 'stone'}
+                size="sm"
                 onClick={() => setTicketFilter(st)}
-                className={
-                  ticketFilter === st
-                    ? 'mc-btn-purple px-2.5 py-1 text-[10px]'
-                    : 'mc-btn px-2.5 py-1 text-[10px]'
-                }
               >
                 {st || 'Toate'}
-              </button>
+              </OreButton>
             ))}
           </div>
 
@@ -666,31 +677,31 @@ export function AdminPage({ user, onToast }: AdminPageProps) {
                     placeholder="Notă rezoluție..."
                     className="mc-input min-w-[180px] flex-1 py-1.5 text-xs"
                   />
-                  <button
-                    type="button"
+                  <OreButton
+                    variant="stone"
+                    size="sm"
                     disabled={ticketBusyId === t.id}
                     onClick={() => handleUpdateTicket(t.id, 'in_progress')}
-                    className="mc-btn py-1.5 text-[10px]"
                   >
                     În Lucru
-                  </button>
-                  <button
-                    type="button"
+                  </OreButton>
+                  <OreButton
+                    variant="emerald"
+                    size="sm"
                     disabled={ticketBusyId === t.id}
                     onClick={() => handleUpdateTicket(t.id, 'resolved')}
-                    className="mc-btn-green py-1.5 text-[10px]"
                   >
                     <CheckCircle2 className="h-3.5 w-3.5" />
                     Rezolvat
-                  </button>
-                  <button
-                    type="button"
+                  </OreButton>
+                  <OreButton
+                    variant="crimson"
+                    size="sm"
                     disabled={ticketBusyId === t.id}
                     onClick={() => handleUpdateTicket(t.id, 'dismissed')}
-                    className="mc-btn-red py-1.5 text-[10px]"
                   >
                     Respinge
-                  </button>
+                  </OreButton>
                 </div>
               </McWindow>
             ))}
@@ -714,10 +725,10 @@ export function AdminPage({ user, onToast }: AdminPageProps) {
                 placeholder="Caută jucător după username..."
                 className="mc-input py-1.5 text-xs"
               />
-              <button type="submit" className="mc-btn-gold shrink-0 text-[10px]">
+              <OreButton type="submit" variant="gold" size="sm" className="shrink-0">
                 <Search className="h-3.5 w-3.5" />
                 Inspectează
-              </button>
+              </OreButton>
             </form>
 
             {inspected && (
@@ -824,10 +835,10 @@ export function AdminPage({ user, onToast }: AdminPageProps) {
                       />
                     </div>
                     <div className="flex justify-end sm:col-span-2">
-                      <button type="submit" disabled={executingAction} className="mc-btn-red text-[10px]">
+                      <OreButton type="submit" variant="crimson" size="sm" disabled={executingAction}>
                         <ShieldAlert className="h-3.5 w-3.5" />
                         {executingAction ? '...' : 'Execută'}
-                      </button>
+                      </OreButton>
                     </div>
                   </form>
                 )}
@@ -878,48 +889,83 @@ export function AdminPage({ user, onToast }: AdminPageProps) {
       {/* 5. AUTHENTIC MINECRAFT SERVER CONSOLE */}
       {subTab === 'console' && isAdmin && (
         <McWindow className="overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[#090B10] bg-[#161922] px-3 py-2">
-            <span className="flex items-center gap-2 font-pixel text-[11px] font-bold text-[#55FF55]">
-              <Terminal className="h-4 w-4" />
-              Consolă RCON (/ws/live)
-            </span>
+          <div className="space-y-2.5 border-b-2 border-[#090B10] bg-[#161922] px-3 py-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <span className="flex items-center gap-2 font-pixel text-[11px] font-bold text-[#55FF55]">
+                <Terminal className="h-4 w-4" />
+                Consolă RCON (/ws/live)
+              </span>
+              <div className="flex flex-wrap items-center gap-3">
+                <OreSwitch
+                  checked={autoScroll}
+                  onChange={setAutoScroll}
+                  label="Auto-scroll"
+                />
+                <OreSwitch
+                  checked={showTimestamps}
+                  onChange={setShowTimestamps}
+                  label="Timp"
+                />
+                <OreButton
+                  variant="crimson"
+                  size="sm"
+                  onClick={() => setConsoleLines([])}
+                  title="Golește consola"
+                >
+                  <Trash2 className="h-3 w-3" />
+                  Clear
+                </OreButton>
+              </div>
+            </div>
             <div className="flex flex-wrap gap-1.5">
               {QUICK_RCON.map((cmd) => (
-                <button
+                <OreButton
                   key={cmd}
-                  type="button"
+                  variant="stone"
+                  size="sm"
                   onClick={() => sendRconCommand(cmd)}
-                  className="mc-btn px-2 py-1 font-mono text-[10px] normal-case"
+                  className="font-mono normal-case"
                 >
                   /{cmd}
-                </button>
+                </OreButton>
               ))}
             </div>
           </div>
 
-          <div className="h-80 space-y-1 overflow-y-auto bg-[#050608] p-3.5 font-mono text-xs">
-            {consoleLines.map((line) => (
-              <div
-                key={line.id}
-                className={
-                  line.kind === 'cmd'
-                    ? 'text-[#FFFF55]'
-                    : line.kind === 'err'
-                      ? 'text-[#FF5555]'
-                      : 'text-[#55FFFF]'
-                }
-              >
-                <span className="mr-2 text-[#64748B]">
-                  [{new Date(line.ts).toLocaleTimeString('ro-RO')}]
-                </span>
-                {line.mock && (
-                  <span className="mr-2 border border-[#FFAA00] bg-[#291E08] px-1 font-pixel text-[8px] text-[#FFFF55]">
-                    MOCK
-                  </span>
-                )}
-                <span className="whitespace-pre-wrap">{line.text}</span>
-              </div>
-            ))}
+          <div
+            ref={consoleContainerRef}
+            className="h-80 space-y-1 overflow-y-auto bg-[#050608] p-3.5 font-mono text-xs"
+          >
+            {consoleLines.length === 0 ? (
+              <p className="py-10 text-center text-[#64748B]">
+                Consola este goală. Trimite o comandă RCON mai jos.
+              </p>
+            ) : (
+              consoleLines.map((line) => (
+                <div
+                  key={line.id}
+                  className={
+                    line.kind === 'cmd'
+                      ? 'text-[#FFFF55]'
+                      : line.kind === 'err'
+                        ? 'text-[#FF5555]'
+                        : 'text-[#55FFFF]'
+                  }
+                >
+                  {showTimestamps && (
+                    <span className="mr-2 text-[#64748B]">
+                      [{new Date(line.ts).toLocaleTimeString('ro-RO')}]
+                    </span>
+                  )}
+                  {line.mock && (
+                    <span className="mr-2 border border-[#FFAA00] bg-[#291E08] px-1 font-pixel text-[8px] text-[#FFFF55]">
+                      MOCK
+                    </span>
+                  )}
+                  <span className="whitespace-pre-wrap">{line.text}</span>
+                </div>
+              ))
+            )}
           </div>
 
           <form
@@ -936,10 +982,16 @@ export function AdminPage({ user, onToast }: AdminPageProps) {
               placeholder="Comandă RCON (ex: list, tps, say Salut)..."
               className="mc-input font-mono text-xs"
             />
-            <button type="submit" disabled={!rconCmd.trim()} className="mc-btn-green shrink-0 text-[10px]">
+            <OreButton
+              type="submit"
+              variant="emerald"
+              size="md"
+              disabled={!rconCmd.trim()}
+              className="shrink-0"
+            >
               <Send className="h-3.5 w-3.5" />
               Rulează
-            </button>
+            </OreButton>
           </form>
         </McWindow>
       )}

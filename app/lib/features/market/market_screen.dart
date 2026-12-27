@@ -309,10 +309,11 @@ class _MarketScreenState extends ConsumerState<MarketScreen> {
                 16,
                 MediaQuery.of(ctx).viewInsets.bottom + 24,
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
                   Center(
                     child: Container(
                       width: 46,
@@ -397,6 +398,27 @@ class _MarketScreenState extends ConsumerState<MarketScreen> {
                     ),
                   ),
                   const SizedBox(height: 10),
+                  OreSlider(
+                    value: qty.clamp(1, 64),
+                    min: 1,
+                    max: 64,
+                    segments: 16,
+                    label: 'Cantitate Rapidă (1–64)',
+                    valueFormatter: (v) => '${v}x',
+                    onChanged: busy
+                        ? null
+                        : (nextQty) {
+                            final nextText = '$nextQty';
+                            qtyCtrl.value = TextEditingValue(
+                              text: nextText,
+                              selection: TextSelection.collapsed(
+                                offset: nextText.length,
+                              ),
+                            );
+                            setModalState(() {});
+                          },
+                  ),
+                  const SizedBox(height: 8),
                   CupertinoTextField(
                     controller: qtyCtrl,
                     keyboardType: TextInputType.number,
@@ -439,6 +461,7 @@ class _MarketScreenState extends ConsumerState<MarketScreen> {
                     ],
                   ),
                 ],
+                ),
               ),
             );
           },

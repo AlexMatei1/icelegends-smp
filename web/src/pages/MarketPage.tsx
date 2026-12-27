@@ -19,6 +19,7 @@ import {
   McGavelIcon,
   McItemIcon,
 } from '../components/McIcons';
+import { IceSlot, OreButton, OreSlider } from '../components/OreUi';
 import { PriceSparkline } from '../components/PriceSparkline';
 import { RARITY_CONFIG, RarityBadge } from '../components/RarityBadge';
 import { McDivider, McWindow, McWindowHeader } from '../components/RpgFrame';
@@ -516,96 +517,121 @@ export function MarketPage({
                     className="mc-input py-1.5 pl-8 text-xs"
                   />
                 </div>
-                <div className="flex gap-1">
-                  <button
-                    type="button"
+                <div className="flex gap-1.5">
+                  <OreButton
+                    variant={viewMode === 'grid' ? 'ice' : 'stone'}
+                    size="sm"
                     onClick={() => setViewMode('grid')}
-                    className={viewMode === 'grid' ? 'mc-btn-ice px-2 py-1.5' : 'mc-btn px-2 py-1.5'}
                     title="Grilă Inventar"
+                    aria-label="Grilă Inventar"
                   >
                     <LayoutGrid className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
+                  </OreButton>
+                  <OreButton
+                    variant={viewMode === 'table' ? 'ice' : 'stone'}
+                    size="sm"
                     onClick={() => setViewMode('table')}
-                    className={viewMode === 'table' ? 'mc-btn-ice px-2 py-1.5' : 'mc-btn px-2 py-1.5'}
                     title="Registru Tabel"
+                    aria-label="Registru Tabel"
                   >
                     <List className="h-3.5 w-3.5" />
-                  </button>
+                  </OreButton>
                 </div>
               </div>
 
               <div className="mt-2.5 flex flex-wrap gap-1.5">
                 {CATEGORIES.map((cat) => (
-                  <button
+                  <OreButton
                     key={cat.value || 'all'}
-                    type="button"
+                    variant={category === cat.value ? 'gold' : 'stone'}
+                    size="sm"
                     onClick={() => setCategory(cat.value)}
-                    className={
-                      category === cat.value
-                        ? 'mc-btn-gold px-2.5 py-1 text-[10px]'
-                        : 'mc-btn px-2.5 py-1 text-[10px]'
-                    }
                   >
                     {cat.label}
-                  </button>
+                  </OreButton>
                 ))}
               </div>
             </McWindow>
 
             <McWindow className="p-3.5 sm:p-4">
               {viewMode === 'grid' ? (
-                <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5">
-                  {items.map((item) => {
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
+                  {items.map((item, idx) => {
                     const isSel = selectedItem?.itemId === item.itemId;
                     const isUp = item.change24hPct >= 0;
                     const rar = RARITY_CONFIG[item.rarity];
+                    const align =
+                      idx % 5 === 0 ? 'left' : idx % 5 === 4 ? 'right' : 'center';
                     return (
-                      <button
+                      <div
                         key={item.itemId}
-                        type="button"
                         onClick={() => setSelectedItemId(item.itemId)}
-                        className={`mc-slot flex flex-col items-center justify-between p-2.5 text-center ${
-                          isSel ? 'mc-slot-active z-10' : ''
+                        className={`mc-panel-inset flex cursor-pointer flex-col items-center gap-1.5 p-2 text-center transition-colors ${
+                          isSel
+                            ? 'border-[#F8FAFC] bg-[#222B3F]'
+                            : 'hover:bg-[#191E2A]'
                         }`}
-                        style={{
-                          boxShadow: isSel
-                            ? undefined
-                            : `inset 2px 2px 0 #080A0E, inset -2px -2px 0 #323A4D, inset 0 0 14px ${rar.slotGlow}`,
-                        }}
                       >
-                        <div className="relative flex h-10 w-10 items-center justify-center">
-                          <McItemIcon
-                            iconKey={item.iconKey}
-                            category={item.category}
-                            itemId={item.itemId}
-                            className="h-9 w-9"
-                          />
-                          {item.stockHeld > 0 && (
-                            <span className="mc-stack-count absolute -bottom-1 -right-2 text-[#FFFF55]">
-                              {item.stockHeld}
-                            </span>
-                          )}
-                        </div>
+                        <IceSlot
+                          size="lg"
+                          glint
+                          rarity={item.rarity}
+                          selected={isSel}
+                          stackCount={item.stockHeld > 0 ? item.stockHeld : undefined}
+                          tooltipAlign={align}
+                          onClick={() => setSelectedItemId(item.itemId)}
+                          ariaLabel={`${item.name}, cumpărare ${formatGlaci(item.buyPrice)} Glaci`}
+                          item={
+                            <McItemIcon
+                              iconKey={item.iconKey}
+                              category={item.category}
+                              itemId={item.itemId}
+                              className="h-9 w-9"
+                            />
+                          }
+                          tooltip={{
+                            title: item.name,
+                            rarity: item.rarity,
+                            subtitle: `${rar.label} · ${item.category}`,
+                            lines: [
+                              {
+                                label: 'Buy',
+                                value: `${formatGlaci(item.buyPrice)} G`,
+                                color: '#55FFFF',
+                              },
+                              {
+                                label: 'Sell',
+                                value: `${formatGlaci(item.sellPrice)} G`,
+                                color: '#FFFF55',
+                              },
+                              {
+                                label: '24h',
+                                value: `${isUp ? '+' : ''}${item.change24hPct.toFixed(1)}%`,
+                                color: isUp ? '#55FF55' : '#FF5555',
+                              },
+                              {
+                                label: 'În Seif',
+                                value: `${item.stockHeld}x`,
+                                color: '#F8FAFC',
+                              },
+                            ],
+                            footer: 'Click pentru tranzacție rapidă',
+                          }}
+                        />
                         <p
-                          className="mt-2 line-clamp-1 w-full font-pixel text-[9px] font-bold"
+                          className="line-clamp-1 w-full font-pixel text-[9px] font-bold"
                           style={{ color: rar.textHex }}
                         >
                           {item.name}
                         </p>
-                        <p className="mt-0.5 font-mono text-[11px] font-bold text-white num">
-                          {formatGlaci(item.buyPrice)} G
-                        </p>
-                        <span
-                          className={`font-mono text-[10px] font-bold num ${
-                            isUp ? 'text-[#55FF55]' : 'text-[#FF5555]'
-                          }`}
-                        >
-                          {isUp ? '+' : ''}
-                          {item.change24hPct.toFixed(1)}%
-                        </span>
-                      </button>
+                        <div className="flex w-full items-center justify-between gap-1 px-0.5 font-mono text-[10px] font-bold num">
+                          <span className="text-white">{formatGlaci(item.buyPrice)}G</span>
+                          <span className={isUp ? 'text-[#55FF55]' : 'text-[#FF5555]'}>
+                            {isUp ? '+' : ''}
+                            {item.change24hPct.toFixed(1)}%
+                          </span>
+                        </div>
+                      </div>
                     );
                   })}
                   {items.length === 0 && (
@@ -693,14 +719,20 @@ export function MarketPage({
                 {/* Purple MC Tooltip Header */}
                 <div className="mc-tooltip p-3.5">
                   <div className="flex items-center gap-3">
-                    <div className="mc-slot flex h-12 w-12 shrink-0 items-center justify-center">
-                      <McItemIcon
-                        iconKey={selectedItem.iconKey}
-                        category={selectedItem.category}
-                        itemId={selectedItem.itemId}
-                        className="h-8 w-8"
-                      />
-                    </div>
+                    <IceSlot
+                      size="md"
+                      glint
+                      rarity={selectedItem.rarity}
+                      stackCount={selectedItem.stockHeld > 0 ? selectedItem.stockHeld : undefined}
+                      item={
+                        <McItemIcon
+                          iconKey={selectedItem.iconKey}
+                          category={selectedItem.category}
+                          itemId={selectedItem.itemId}
+                          className="h-8 w-8"
+                        />
+                      }
+                    />
                     <div className="min-w-0">
                       <h3
                         className="truncate font-pixel text-sm font-bold"
@@ -721,20 +753,16 @@ export function MarketPage({
                 {/* History Range Switch */}
                 <div className="flex items-center justify-between">
                   <span className="font-pixel text-[10px] text-[#94A3B8]">ISTORIC PREȚ</span>
-                  <div className="flex gap-1">
+                  <div className="flex gap-1.5">
                     {(['1h', '24h', '7d'] as const).map((r) => (
-                      <button
+                      <OreButton
                         key={r}
-                        type="button"
+                        variant={historyRange === r ? 'ice' : 'stone'}
+                        size="sm"
                         onClick={() => setHistoryRange(r)}
-                        className={
-                          historyRange === r
-                            ? 'mc-btn-ice px-2 py-0.5 text-[9px]'
-                            : 'mc-btn px-2 py-0.5 text-[9px]'
-                        }
                       >
                         {r}
-                      </button>
+                      </OreButton>
                     ))}
                   </div>
                 </div>
@@ -747,13 +775,13 @@ export function MarketPage({
                 />
 
                 <div className="grid grid-cols-2 gap-2">
-                  <div className="mc-slot p-2.5 text-center">
+                  <div className="ice-slot ice-slot-glint p-2.5 text-center">
                     <p className="font-pixel text-[9px] text-[#94A3B8]">CUMPĂRARE</p>
                     <p className="mt-1 font-mono text-sm font-bold text-[#55FFFF] num">
                       {formatGlaci(selectedItem.buyPrice)} G
                     </p>
                   </div>
-                  <div className="mc-slot p-2.5 text-center">
+                  <div className="ice-slot ice-slot-glint p-2.5 text-center">
                     <p className="font-pixel text-[9px] text-[#94A3B8]">VÂNZARE</p>
                     <p className="mt-1 font-mono text-sm font-bold text-[#FFFF55] num">
                       {formatGlaci(selectedItem.sellPrice)} G
@@ -761,53 +789,108 @@ export function MarketPage({
                   </div>
                 </div>
 
-                <div className="space-y-2.5">
-                  <div>
-                    <label className="mb-1 flex justify-between text-[11px]">
-                      <span className="font-pixel text-[9px] uppercase text-[#55FFFF]">
-                        Cantitate
-                      </span>
-                      <span className="font-mono text-[#94A3B8] num">
-                        În Seif: <strong className="text-white">{selectedItem.stockHeld}</strong>
-                      </span>
-                    </label>
-                    <input
-                      type="number"
-                      min={1}
-                      max={10000}
-                      value={tradeQty}
-                      onChange={(e) => setTradeQty(e.target.value)}
-                      className="mc-input num"
-                    />
-                  </div>
+                {(() => {
+                  const qtyNum = Math.max(1, Math.floor(Number(tradeQty) || 1));
+                  const maxAffordable = Math.max(
+                    1,
+                    Math.floor(user.glaci / Math.max(1, selectedItem.buyPrice)),
+                  );
+                  const sliderMax = Math.max(
+                    64,
+                    Math.min(512, Math.max(selectedItem.stockHeld, maxAffordable)),
+                  );
+                  return (
+                    <div className="space-y-3">
+                      <OreSlider
+                        tone="ice"
+                        label="Cantitate Rapidă"
+                        valueLabel={`${qtyNum}x`}
+                        min={1}
+                        max={sliderMax}
+                        value={Math.min(sliderMax, qtyNum)}
+                        onChange={(val) => setTradeQty(String(val))}
+                        segments={16}
+                      />
 
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      disabled={trading}
-                      onClick={() => handleExchangeTrade('buy')}
-                      className="mc-btn-green py-2.5 text-[10px]"
-                    >
-                      <ShoppingCart className="h-3.5 w-3.5" />
-                      Cumpără
-                    </button>
-                    <button
-                      type="button"
-                      disabled={trading || selectedItem.stockHeld <= 0}
-                      onClick={() => handleExchangeTrade('sell')}
-                      className="mc-btn-gold py-2.5 text-[10px]"
-                    >
-                      Vinde
-                    </button>
-                  </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {[1, 8, 16, 32, 64].map((preset) => (
+                          <OreButton
+                            key={preset}
+                            size="sm"
+                            variant={qtyNum === preset ? 'ice' : 'stone'}
+                            onClick={() => setTradeQty(String(preset))}
+                            className="flex-1 px-1.5"
+                          >
+                            {preset}
+                          </OreButton>
+                        ))}
+                        {selectedItem.stockHeld > 0 && (
+                          <OreButton
+                            size="sm"
+                            variant={qtyNum === selectedItem.stockHeld ? 'gold' : 'stone'}
+                            onClick={() => setTradeQty(String(selectedItem.stockHeld))}
+                            className="px-2"
+                          >
+                            ALL
+                          </OreButton>
+                        )}
+                      </div>
 
-                  <p className="text-center font-mono text-[11px] text-[#94A3B8] num">
-                    Cost estimat:{' '}
-                    <strong className="text-[#FFFF55]">
-                      {formatGlaci(selectedItem.buyPrice * Math.max(1, Number(tradeQty) || 1))} G
-                    </strong>
-                  </p>
-                </div>
+                      <div>
+                        <label className="mb-1 flex justify-between text-[11px]">
+                          <span className="font-pixel text-[9px] uppercase text-[#55FFFF]">
+                            Cantitate Exactă
+                          </span>
+                          <span className="font-mono text-[#94A3B8] num">
+                            În Seif:{' '}
+                            <strong className="text-white">{selectedItem.stockHeld}</strong>
+                          </span>
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={10000}
+                          value={tradeQty}
+                          onChange={(e) => setTradeQty(e.target.value)}
+                          className="mc-input num"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <OreButton
+                          variant="emerald"
+                          size="md"
+                          disabled={trading}
+                          onClick={() => handleExchangeTrade('buy')}
+                        >
+                          <ShoppingCart className="h-3.5 w-3.5" />
+                          Cumpără
+                        </OreButton>
+                        <OreButton
+                          variant="gold"
+                          size="md"
+                          disabled={trading || selectedItem.stockHeld <= 0}
+                          onClick={() => handleExchangeTrade('sell')}
+                        >
+                          Vinde
+                        </OreButton>
+                      </div>
+
+                      <div className="mc-panel-inset flex items-center justify-between px-3 py-1.5 font-mono text-[11px] num">
+                        <span className="text-[#94A3B8]">Cost / Valoare:</span>
+                        <span className="space-x-2">
+                          <strong className="text-[#55FF55]">
+                            -{formatGlaci(selectedItem.buyPrice * qtyNum)}G
+                          </strong>
+                          <span className="text-[#475569]">/</span>
+                          <strong className="text-[#FFFF55]">
+                            +{formatGlaci(selectedItem.sellPrice * qtyNum)}G
+                          </strong>
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
             ) : (
               <p className="py-10 text-center text-xs text-[#64748B]">
@@ -824,24 +907,24 @@ export function MarketPage({
           <div className="flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex flex-wrap gap-1.5">
               {(['ending', 'price', 'newest'] as const).map((s) => (
-                <button
+                <OreButton
                   key={s}
-                  type="button"
+                  variant={auctionSort === s ? 'purple' : 'stone'}
+                  size="sm"
                   onClick={() => setAuctionSort(s)}
-                  className={auctionSort === s ? 'mc-btn-purple px-3 py-1.5 text-[10px]' : 'mc-btn px-3 py-1.5 text-[10px]'}
                 >
                   {s === 'ending' ? 'Se termină curând' : s === 'price' ? 'Preț' : 'Cele mai noi'}
-                </button>
+                </OreButton>
               ))}
             </div>
-            <button
-              type="button"
+            <OreButton
+              variant="gold"
+              size="sm"
               onClick={() => setShowCreateAuction((v) => !v)}
-              className="mc-btn-gold px-3 py-1.5 text-[10px]"
             >
               <Plus className="h-3.5 w-3.5" />
               Listează Lot
-            </button>
+            </OreButton>
           </div>
 
           {showCreateAuction && (
@@ -905,13 +988,15 @@ export function MarketPage({
                 </select>
               </div>
               <div className="flex items-end">
-                <button
+                <OreButton
                   type="submit"
+                  variant="gold"
+                  size="md"
+                  fullWidth
                   disabled={creatingAuction || !newAucItemId}
-                  className="mc-btn-gold w-full py-2 text-[10px]"
                 >
                   {creatingAuction ? '...' : 'Pornește Licitația'}
-                </button>
+                </OreButton>
               </div>
             </form>
           )}
@@ -928,12 +1013,27 @@ export function MarketPage({
                 >
                   <div>
                     <div className="flex items-start gap-3">
-                      <div className="mc-slot flex h-12 w-12 shrink-0 items-center justify-center">
-                        <McItemIcon itemId={auc.itemId} className="h-8 w-8" />
-                        <span className="mc-stack-count absolute bottom-0 right-0.5 text-white">
-                          {auc.quantity}
-                        </span>
-                      </div>
+                      <IceSlot
+                        size="md"
+                        glint={auc.rarity !== 'common'}
+                        rarity={auc.rarity}
+                        stackCount={auc.quantity}
+                        tooltipAlign="left"
+                        item={<McItemIcon itemId={auc.itemId} className="h-8 w-8" />}
+                        tooltip={{
+                          title: auc.itemName,
+                          rarity: auc.rarity,
+                          subtitle: `Vânzător: ${auc.sellerUsername}`,
+                          lines: [
+                            { label: 'Cantitate', value: `x${auc.quantity}`, color: '#F8FAFC' },
+                            {
+                              label: 'Minim Bid',
+                              value: `${formatGlaci(auc.minNextBid)} G`,
+                              color: '#FFFF55',
+                            },
+                          ],
+                        }}
+                      />
                       <div className="min-w-0 flex-1">
                         <h4
                           className="truncate font-pixel text-xs font-bold"
@@ -992,15 +1092,16 @@ export function MarketPage({
                       }
                       className="mc-input py-1.5 text-xs num"
                     />
-                    <button
-                      type="button"
+                    <OreButton
+                      variant="gold"
+                      size="sm"
                       disabled={biddingId === auc.id || remainingMs <= 0}
                       onClick={() => handleBid(auc)}
-                      className="mc-btn-gold shrink-0 px-3 py-1.5 text-[10px]"
+                      className="shrink-0"
                     >
                       <McGavelIcon className="h-3.5 w-3.5" />
                       Bid
-                    </button>
+                    </OreButton>
                   </div>
                 </McWindow>
               );
@@ -1059,52 +1160,114 @@ export function MarketPage({
                   </div>
                 </div>
 
-                <div className="flex flex-wrap gap-2">
-                  <input
-                    type="number"
-                    min={1}
-                    value={bankAmount}
-                    onChange={(e) => setBankAmount(e.target.value)}
-                    placeholder="Sumă Glaci..."
-                    className="mc-input min-w-[130px] flex-1 num"
-                  />
-                  <button
-                    type="button"
-                    disabled={bankBusy}
-                    onClick={() => handleBankAction('deposit')}
-                    className="mc-btn-green text-[10px]"
-                  >
-                    Depune
-                  </button>
-                  <button
-                    type="button"
-                    disabled={bankBusy}
-                    onClick={() => handleBankAction('withdraw')}
-                    className="mc-btn text-[10px]"
-                  >
-                    Retrage
-                  </button>
-                </div>
+                {(() => {
+                  const bankAmtNum = Math.max(0, Math.floor(Number(bankAmount) || 0));
+                  const bankSliderMax = Math.max(100, bank.purseGlaci, bank.balance);
+                  const step = bankSliderMax >= 10000 ? 100 : bankSliderMax >= 1000 ? 10 : 1;
+                  return (
+                    <div className="space-y-2.5">
+                      <OreSlider
+                        tone="gold"
+                        label="Sumă Depunere / Retragere"
+                        valueLabel={`${formatGlaci(bankAmtNum)} G`}
+                        min={0}
+                        max={bankSliderMax}
+                        step={step}
+                        value={Math.min(bankSliderMax, bankAmtNum)}
+                        onChange={(val) => setBankAmount(val > 0 ? String(val) : '')}
+                        segments={12}
+                      />
 
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <button
-                    type="button"
+                      <div className="flex flex-wrap gap-1.5">
+                        <OreButton
+                          size="sm"
+                          variant="stone"
+                          onClick={() =>
+                            setBankAmount(String(Math.max(1, Math.floor(bank.purseGlaci * 0.25))))
+                          }
+                          disabled={bank.purseGlaci <= 0}
+                        >
+                          25% G
+                        </OreButton>
+                        <OreButton
+                          size="sm"
+                          variant="stone"
+                          onClick={() =>
+                            setBankAmount(String(Math.max(1, Math.floor(bank.purseGlaci * 0.5))))
+                          }
+                          disabled={bank.purseGlaci <= 0}
+                        >
+                          50% G
+                        </OreButton>
+                        <OreButton
+                          size="sm"
+                          variant="emerald"
+                          onClick={() => setBankAmount(String(bank.purseGlaci))}
+                          disabled={bank.purseGlaci <= 0}
+                        >
+                          Max Purse
+                        </OreButton>
+                        <OreButton
+                          size="sm"
+                          variant="ice"
+                          onClick={() => setBankAmount(String(bank.balance))}
+                          disabled={bank.balance <= 0}
+                        >
+                          Tot Seif
+                        </OreButton>
+                      </div>
+
+                      <div className="flex flex-wrap gap-2">
+                        <input
+                          type="number"
+                          min={1}
+                          value={bankAmount}
+                          onChange={(e) => setBankAmount(e.target.value)}
+                          placeholder="Sumă Glaci..."
+                          className="mc-input min-w-[130px] flex-1 num"
+                        />
+                        <OreButton
+                          variant="emerald"
+                          size="md"
+                          disabled={bankBusy}
+                          onClick={() => handleBankAction('deposit')}
+                        >
+                          Depune
+                        </OreButton>
+                        <OreButton
+                          variant="stone"
+                          size="md"
+                          disabled={bankBusy}
+                          onClick={() => handleBankAction('withdraw')}
+                        >
+                          Retrage
+                        </OreButton>
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  <OreButton
+                    variant="ice"
+                    size="md"
+                    fullWidth
                     disabled={bankBusy || bank.pendingInterest <= 0}
                     onClick={() => handleBankAction('interest')}
-                    className="mc-btn-ice py-2.5 text-[10px]"
                   >
                     Dobândă (+{formatGlaci(bank.pendingInterest)}G)
-                  </button>
-                  <button
-                    type="button"
+                  </OreButton>
+                  <OreButton
+                    variant="gold"
+                    size="md"
+                    fullWidth
                     disabled={bankBusy || bank.upgradeCost === null}
                     onClick={() => handleBankAction('upgrade')}
-                    className="mc-btn-gold py-2.5 text-[10px]"
                   >
                     {bank.upgradeCost !== null
                       ? `Upgrade (${formatGlaci(bank.upgradeCost)}G)`
                       : 'Tier Maxim'}
-                  </button>
+                  </OreButton>
                 </div>
 
                 <p className="text-[11px] text-[#94A3B8]">
@@ -1173,22 +1336,22 @@ export function MarketPage({
                           }
                           className="mc-input w-20 py-1 text-xs num"
                         />
-                        <button
-                          type="button"
+                        <OreButton
+                          variant="emerald"
+                          size="sm"
                           disabled={stockBusy === st.symbol}
                           onClick={() => handleTradeStock(st.symbol, 'buy')}
-                          className="mc-btn-green px-2.5 py-1 text-[9px]"
                         >
                           Buy
-                        </button>
-                        <button
-                          type="button"
+                        </OreButton>
+                        <OreButton
+                          variant="crimson"
+                          size="sm"
                           disabled={stockBusy === st.symbol || !hold || hold.shares <= 0}
                           onClick={() => handleTradeStock(st.symbol, 'sell')}
-                          className="mc-btn-red px-2.5 py-1 text-[9px]"
                         >
                           Sell
-                        </button>
+                        </OreButton>
                       </div>
                     </div>
                   </div>
@@ -1210,75 +1373,78 @@ export function MarketPage({
                   Cufărul Citadelei (9 × {Math.ceil(chestSlotCount / 9)})
                 </h3>
               </div>
-              <button
-                type="button"
+              <OreButton
+                variant="gold"
+                size="sm"
                 disabled={claimingAll || vaultReadyCount === 0}
                 onClick={handleClaimAllVault}
-                className="mc-btn-gold px-3 py-1.5 text-[10px]"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${claimingAll ? 'animate-spin' : ''}`} />
                 Revendică Tot (/claim)
-              </button>
+              </OreButton>
             </div>
 
             <div className="mb-4 flex flex-wrap gap-1.5">
               {(['ready', 'queued_mc', 'claimed'] as const).map((st) => (
-                <button
+                <OreButton
                   key={st}
-                  type="button"
+                  variant={vaultStatusFilter === st ? 'ice' : 'stone'}
+                  size="sm"
                   onClick={() => setVaultStatusFilter(st)}
-                  className={
-                    vaultStatusFilter === st
-                      ? 'mc-btn-ice px-2.5 py-1 text-[10px]'
-                      : 'mc-btn px-2.5 py-1 text-[10px]'
-                  }
                 >
                   {st === 'ready'
                     ? `Gata (${vaultReadyCount})`
                     : st === 'queued_mc'
                       ? 'În Coadă MC'
                       : 'Revendicate'}
-                </button>
+                </OreButton>
               ))}
             </div>
 
-            {/* 9-column authentic Minecraft Chest Grid */}
-            <div className="mc-panel-inset overflow-x-auto bg-[#161922] p-2">
+            {/* 9-column authentic Minecraft Chest Grid with IceSlots */}
+            <div className="mc-panel-inset overflow-x-auto bg-[#161922] p-2 md:overflow-visible">
               <div className="grid min-w-[360px] grid-cols-9 gap-1">
                 {chestSlots.map((vi, idx) => {
-                  const isSel = vi && selectedVaultItem?.id === vi.id;
-                  const rar = vi ? RARITY_CONFIG[vi.rarity] : null;
+                  const isSel = Boolean(vi && selectedVaultItem?.id === vi.id);
+                  const col = idx % 9;
+                  const align = col === 0 ? 'left' : col === 8 ? 'right' : 'center';
                   return (
-                    <button
+                    <IceSlot
                       key={vi ? vi.id : `empty-${idx}`}
-                      type="button"
-                      disabled={!vi}
-                      onClick={() => vi && setSelectedVaultItem(vi)}
-                      className={`mc-slot flex aspect-square items-center justify-center p-1 disabled:cursor-default ${
-                        isSel ? 'mc-slot-active z-10' : ''
-                      }`}
-                      style={
-                        vi && !isSel && rar
-                          ? {
-                              boxShadow: `inset 2px 2px 0 #080A0E, inset -2px -2px 0 #323A4D, inset 0 0 12px ${rar.slotGlow}`,
-                            }
-                          : undefined
-                      }
-                      title={vi ? `${vi.itemName} (x${vi.quantity})` : 'Slot gol'}
-                    >
-                      {vi && (
-                        <>
+                      size="fill"
+                      empty={!vi}
+                      selected={isSel}
+                      glint={Boolean(vi && vi.rarity !== 'common')}
+                      rarity={vi?.rarity}
+                      stackCount={vi?.quantity}
+                      tooltipAlign={align}
+                      onClick={vi ? () => setSelectedVaultItem(vi) : undefined}
+                      ariaLabel={vi ? `${vi.itemName} (x${vi.quantity})` : 'Slot gol'}
+                      item={
+                        vi ? (
                           <McItemIcon
                             category={vi.category}
                             itemId={vi.itemId}
                             className="h-7 w-7 sm:h-8 sm:w-8"
                           />
-                          <span className="mc-stack-count absolute bottom-0.5 right-1">
-                            {vi.quantity}
-                          </span>
-                        </>
-                      )}
-                    </button>
+                        ) : undefined
+                      }
+                      tooltip={
+                        vi
+                          ? {
+                              title: vi.itemName,
+                              rarity: vi.rarity,
+                              subtitle: `${RARITY_CONFIG[vi.rarity].label} · ${vi.category}`,
+                              lines: [
+                                { label: 'Cantitate', value: `x${vi.quantity}`, color: '#FFFF55' },
+                                { label: 'Sursă', value: vi.source, color: '#55FFFF' },
+                                { label: 'Status', value: vi.status, color: '#55FF55' },
+                              ],
+                              footer: 'Click pentru detalii complete',
+                            }
+                          : undefined
+                      }
+                    />
                   );
                 })}
               </div>
@@ -1293,13 +1459,19 @@ export function MarketPage({
             {selectedVaultItem ? (
               <div className="mc-tooltip p-4">
                 <div className="flex items-center gap-3">
-                  <div className="mc-slot flex h-12 w-12 items-center justify-center">
-                    <McItemIcon
-                      category={selectedVaultItem.category}
-                      itemId={selectedVaultItem.itemId}
-                      className="h-8 w-8"
-                    />
-                  </div>
+                  <IceSlot
+                    size="md"
+                    glint
+                    rarity={selectedVaultItem.rarity}
+                    stackCount={selectedVaultItem.quantity}
+                    item={
+                      <McItemIcon
+                        category={selectedVaultItem.category}
+                        itemId={selectedVaultItem.itemId}
+                        className="h-8 w-8"
+                      />
+                    }
+                  />
                   <div>
                     <p
                       className="font-pixel text-xs font-bold"

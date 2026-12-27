@@ -12,6 +12,7 @@ import {
   McPlayerHead,
   McSwordIcon,
 } from './components/McIcons';
+import { IceSlot, McHudStatusBars, OreButton } from './components/OreUi';
 import { McCrest } from './components/RpgFrame';
 import {
   api,
@@ -222,8 +223,6 @@ export function App() {
     );
   }
 
-  const xpPct = Math.min(100, Math.round((user.xp / Math.max(1, user.xpNext)) * 100));
-
   const hotbarItems: {
     id: MainTab;
     keyNum: string;
@@ -248,7 +247,7 @@ export function App() {
   ];
 
   return (
-    <div className="relative min-h-screen pb-32">
+    <div className="relative min-h-screen pb-40 sm:pb-44">
       <div className="mc-snow-layer" aria-hidden="true" />
 
       {/* Compact Top GUI Header when NOT on Citadel Map */}
@@ -256,14 +255,15 @@ export function App() {
         <header className="sticky top-0 z-30 border-b-[3px] border-[#090B10] bg-[#161922] shadow-[inset_0_-2px_0_#2F3647,0_4px_0_rgba(0,0,0,0.6)]">
           <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2.5 px-3 py-2 sm:px-6">
             <div className="flex items-center gap-2.5">
-              <button
-                type="button"
+              <OreButton
+                variant="ice"
+                size="sm"
                 onClick={() => setActiveTab('citadel')}
-                className="mc-btn-ice px-3 py-1.5 text-[10px] sm:text-xs"
+                className="text-[10px] sm:text-xs"
               >
                 <X className="h-3.5 w-3.5" />
                 Înapoi la Citadelă
-              </button>
+              </OreButton>
               <button
                 type="button"
                 onClick={() => setActiveTab('citadel')}
@@ -307,14 +307,15 @@ export function App() {
                 <McPlayerHead username={user.username} avatarUrl={user.avatarUrl} size={30} />
               </button>
 
-              <button
-                type="button"
+              <OreButton
+                variant="stone"
+                size="sm"
                 onClick={handleLogout}
-                className="mc-btn px-2.5 py-1.5 text-[10px]"
                 title="Ieșire"
+                aria-label="Ieșire"
               >
                 <LogOut className="h-3.5 w-3.5 text-[#FF5555]" />
-              </button>
+              </OreButton>
             </div>
           </div>
         </header>
@@ -369,58 +370,43 @@ export function App() {
         {activeTab === 'admin' && isStaff && <AdminPage user={user} onToast={pushToast} />}
       </main>
 
-      {/* Fixed Authentic Minecraft XP Bar + Bottom Hotbar */}
+      {/* Fixed Authentic Minecraft Survival Status Bars + XP Bar + IceSlot Hotbar */}
       <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex flex-col items-center px-2 pb-2.5 sm:pb-3">
-        {/* XP Bar floating right above the Hotbar */}
-        <div className="pointer-events-auto relative mb-1.5 w-full max-w-[420px] sm:max-w-[480px]">
-          <div className="pointer-events-none absolute inset-x-0 -top-4 flex justify-center">
-            <span
-              className="font-pixel text-sm font-bold text-[#7FFF00]"
-              style={{
-                textShadow:
-                  '2px 0 0 #090B10, -2px 0 0 #090B10, 0 2px 0 #090B10, 0 -2px 0 #090B10, 2px 2px 0 #090B10',
-              }}
-              title={`XP: ${formatGlaci(user.xp)} / ${formatGlaci(user.xpNext)} (${xpPct}%)`}
-            >
-              Lv.{user.level}
-            </span>
-          </div>
-          <div className="mc-xp-track w-full">
-            <div className="mc-xp-fill" style={{ width: `${xpPct}%` }} />
-          </div>
-        </div>
+        <McHudStatusBars
+          level={user.level}
+          xp={user.xp}
+          xpNext={user.xpNext}
+          streakDays={user.streakDays}
+          muted={Boolean(user.mutedUntil)}
+          banned={Boolean(user.bannedUntil)}
+          className="pointer-events-auto mb-1.5"
+        />
 
-        {/* Hotbar */}
-        <nav className="mc-hotbar pointer-events-auto" aria-label="Hotbar principal">
+        {/* IceSlot Hotbar */}
+        <nav className="mc-hotbar pointer-events-auto gap-1" aria-label="Hotbar principal">
           {hotbarItems.map((item) => {
             const active = activeTab === item.id;
             return (
-              <button
+              <IceSlot
                 key={item.id}
-                type="button"
+                size="custom"
+                hotkey={item.keyNum}
+                item={item.icon}
+                label={item.label}
+                labelActive={active}
+                selected={active}
+                glint={active}
+                rarity={active ? 'frost' : undefined}
                 onClick={() => {
                   if (item.id === 'market') setMarketInitialSubTab('exchange');
                   if (item.id === 'rpg') setRpgInitialSubTab('extractors');
                   setActiveTab(item.id);
                 }}
-                className={`mc-hotbar-slot h-14 w-[52px] sm:h-[62px] sm:w-[74px] ${
-                  active ? 'mc-hotbar-slot-active' : ''
-                }`}
+                className="h-14 w-[52px] sm:h-[62px] sm:w-[74px]"
+                ariaLabel={`${item.label} [${item.keyNum}]`}
+                ariaCurrent={active ? 'page' : undefined}
                 title={`${item.label} [${item.keyNum}]`}
-                aria-current={active ? 'page' : undefined}
-              >
-                <span className="absolute left-1 top-0.5 font-pixel text-[8px] font-bold text-[#94A3B8] mc-text-shadow-sm">
-                  {item.keyNum}
-                </span>
-                <div className={active ? 'scale-105' : 'opacity-90'}>{item.icon}</div>
-                <span
-                  className={`mt-0.5 font-pixel text-[8px] font-bold tracking-tight mc-text-shadow-sm sm:text-[9px] ${
-                    active ? 'text-[#FFFF55]' : 'text-[#CBD5E1]'
-                  }`}
-                >
-                  {item.label}
-                </span>
-              </button>
+              />
             );
           })}
         </nav>

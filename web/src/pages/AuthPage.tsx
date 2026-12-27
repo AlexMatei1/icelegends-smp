@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { KeyRound, Link2, Mail, ShieldCheck, User } from 'lucide-react';
 import { McBookIcon, McCrystalIcon } from '../components/McIcons';
+import { OreButton } from '../components/OreUi';
 import { McCrest, McDivider, McWindow } from '../components/RpgFrame';
 import { api, getErrorMessage, setTokens } from '../lib/api';
 import type { UserSummary } from '../types';
@@ -110,28 +111,26 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
         <McWindow tone="slate" className="p-5 sm:p-6">
           {/* Attached-style Mode Switch */}
           <div className="mc-panel-inset mb-5 grid grid-cols-2 gap-1.5 p-1.5">
-            <button
-              type="button"
+            <OreButton
+              variant={mode === 'login' ? 'emerald' : 'stone'}
+              size="sm"
               onClick={() => {
                 setMode('login');
                 setError(null);
               }}
-              className={mode === 'login' ? 'mc-btn-ice py-2 text-[11px]' : 'mc-btn py-2 text-[11px]'}
             >
               Autentificare
-            </button>
-            <button
-              type="button"
+            </OreButton>
+            <OreButton
+              variant={mode === 'register' ? 'ice' : 'stone'}
+              size="sm"
               onClick={() => {
                 setMode('register');
                 setError(null);
               }}
-              className={
-                mode === 'register' ? 'mc-btn-gold py-2 text-[11px]' : 'mc-btn py-2 text-[11px]'
-              }
             >
               Cont Nou
-            </button>
+            </OreButton>
           </div>
 
           {error && (
@@ -246,12 +245,12 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
             )}
 
             <div className="pt-2">
-              <button
+              <OreButton
                 type="submit"
                 disabled={submitting}
-                className={
-                  mode === 'login' ? 'mc-btn-ice w-full py-3 text-xs' : 'mc-btn-gold w-full py-3 text-xs'
-                }
+                variant={mode === 'login' ? 'emerald' : 'ice'}
+                size="lg"
+                fullWidth
               >
                 <McCrystalIcon className="h-4 w-4" />
                 {submitting
@@ -259,7 +258,7 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
                   : mode === 'login'
                     ? 'Intră în Citadelă'
                     : 'Creează Contul'}
-              </button>
+              </OreButton>
             </div>
           </form>
 
