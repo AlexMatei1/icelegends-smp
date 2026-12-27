@@ -38,7 +38,7 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
   final List<_ConsoleLine> _consoleLogs = [
     const _ConsoleLine(
       text: '[RCON] Consolă auditată conectată prin /ws/live.',
-      color: IceColors.frost,
+      color: IceColors.iceCyan,
     ),
   ];
 
@@ -72,7 +72,7 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
         _consoleLogs.add(
           _ConsoleLine(
             text: '> $cmd\n$output',
-            color: IceColors.mint,
+            color: IceColors.xpGreen,
             isMock: isMock,
           ),
         );
@@ -170,32 +170,36 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
 
   Future<void> _resolveTicket(String ticketId, String status) async {
     final noteCtrl = TextEditingController();
-    final confirm = await showCupertinoDialog<bool>(
+    final confirm = await showMcDialog<bool>(
       context: context,
-      builder: (ctx) => CupertinoAlertDialog(
-        title: Text(
-          status == 'resolved' ? 'Aprobă & Rezolvă' : 'Respinge Tichet',
-        ),
-        content: Padding(
-          padding: const EdgeInsets.only(top: 10),
-          child: CupertinoTextField(
-            controller: noteCtrl,
-            placeholder: 'Notă rezoluție (opțional)',
-            style: bodyStyle(color: IceColors.textPrimary),
-          ),
-        ),
-        actions: [
-          CupertinoDialogAction(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Anulează'),
-          ),
-          CupertinoDialogAction(
-            isDefaultAction: true,
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Confirmă'),
-          ),
-        ],
+      title: status == 'resolved' ? 'Aprobă Tichet' : 'Respinge Tichet',
+      accent: status == 'resolved' ? IceColors.xpGreen : IceColors.crimson,
+      content: CupertinoTextField(
+        controller: noteCtrl,
+        placeholder: 'Notă rezoluție (opțional)',
+        placeholderStyle: bodyStyle(color: IceColors.textMuted, fontSize: 12),
+        style: bodyStyle(color: IceColors.textPrimary),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+        decoration: mcFieldDecoration(),
       ),
+      actions: [
+        RpgGoldButton.iron(
+          label: 'Anulează',
+          compact: true,
+          onPressed: () => Navigator.of(context).pop(false),
+        ),
+        status == 'resolved'
+            ? RpgGoldButton.emerald(
+                label: 'Confirmă',
+                compact: true,
+                onPressed: () => Navigator.of(context).pop(true),
+              )
+            : RpgGoldButton.crimson(
+                label: 'Respinge',
+                compact: true,
+                onPressed: () => Navigator.of(context).pop(true),
+              ),
+      ],
     );
     final note = noteCtrl.text.trim();
     noteCtrl.dispose();
@@ -250,7 +254,7 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
   Widget build(BuildContext context) {
     final user = ref.watch(authProvider).valueOrNull;
     final isAdmin = user?.isAdmin == true;
-    final bottomPad = MediaQuery.of(context).padding.bottom + 88;
+    final bottomPad = MediaQuery.of(context).padding.bottom + 108;
 
     return IceBackground(
       child: SafeArea(
@@ -258,7 +262,7 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -266,35 +270,29 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
                     children: [
                       Expanded(
                         child: Text(
-                          'ADMIN COMMAND',
+                          'BASTIONUL ADMIN',
                           style: headingStyle(
-                            fontSize: 18.5,
-                            fontWeight: FontWeight.w800,
+                            fontSize: 15.5,
                             color: IceColors.goldLight,
-                            letterSpacing: 1.1,
+                            letterSpacing: 0.6,
                           ),
                         ),
                       ),
                       if (user != null)
                         Container(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
+                            horizontal: 7,
                             vertical: 3,
                           ),
-                          decoration: BoxDecoration(
-                            color: IceColors.stoneAbyss,
-                            borderRadius: BorderRadius.circular(3),
-                            border: Border.all(
-                              color: roleColor(user.role).withValues(alpha: 0.65),
-                            ),
+                          decoration: mcFieldDecoration(
+                            accent: roleColor(user.role),
                           ),
                           child: Text(
                             roleLabel(user.role),
-                            style: headingStyle(
-                              fontSize: 9,
-                              fontWeight: FontWeight.w800,
+                            style: pixelStyle(
+                              fontSize: 7.5,
                               color: roleColor(user.role),
-                              letterSpacing: 0.8,
+                              letterSpacing: 0.4,
                             ),
                           ),
                         ),
@@ -304,6 +302,7 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
                   RpgSegmentedBar(
                     labels: const ['KPI', 'Evenimente', 'Tichete', 'RCON'],
                     selectedIndex: _segment,
+                    activeAccent: IceColors.crimson,
                     onChanged: (val) {
                       if (val == _segment) return;
                       setState(() => _segment = val);
@@ -325,7 +324,7 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
                           onRefresh: _loadCurrentTab,
                         ),
                         SliverPadding(
-                          padding: EdgeInsets.fromLTRB(16, 4, 16, bottomPad),
+                          padding: EdgeInsets.fromLTRB(14, 4, 14, bottomPad),
                           sliver: _buildSliver(isAdmin),
                         ),
                       ],
@@ -380,23 +379,23 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
                 label: 'Online Web/iOS',
                 value: '${o['onlineWebUsers'] ?? 0}',
                 icon: CupertinoIcons.person_2_fill,
-                accent: IceColors.mint,
+                accent: IceColors.xpGreen,
                 footnote: 'Total: ${o['totalUsers'] ?? 0} conturi',
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 8),
             Expanded(
               child: IceStatTile(
                 label: 'Linked MC',
                 value: '${o['linkedMcUsers'] ?? 0}',
                 icon: CupertinoIcons.link,
-                accent: IceColors.frost,
+                accent: IceColors.iceCyan,
                 footnote: 'Uptime: ${formatDurationShort(uptime)}',
               ),
             ),
           ],
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         Row(
           children: [
             Expanded(
@@ -408,7 +407,7 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
                 footnote: 'Războaie active: ${o['activeWars'] ?? 0}',
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 8),
             Expanded(
               child: IceStatTile(
                 label: 'Licitații Active',
@@ -420,16 +419,16 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
             ),
           ],
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
         IceCard(
-          borderColor: IceColors.gold.withValues(alpha: 0.5),
+          borderColor: IceColors.gold,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
                 'CIRCULAȚIE ECONOMICĂ',
                 style: headingStyle(
-                  fontSize: 13.5,
+                  fontSize: 12,
                   color: IceColors.goldLight,
                 ),
               ),
@@ -463,7 +462,8 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
         'Extractoarele și recompensele de îngheț primesc boost 2x timp de 60 minute.',
         2.0,
         60,
-        IceColors.frost,
+        IceColors.iceCyan,
+        Icons.ac_unit_rounded,
       ),
       (
         'double_xp',
@@ -471,15 +471,17 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
         'XP dublu la vânătoare și activități RPG timp de 90 minute.',
         2.0,
         90,
-        IceColors.mint,
+        IceColors.xpGreen,
+        Icons.auto_awesome_rounded,
       ),
       (
         'frost_boss',
-        'Apariția Boss-ului Glacial',
+        'Boss Glacial',
         'Boss mondial activ în Arena Nordului cu loot Mitic 2.5x.',
         2.5,
         45,
         IceColors.mythic,
+        CupertinoIcons.flame_fill,
       ),
       (
         'market_frenzy',
@@ -488,6 +490,7 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
         1.5,
         60,
         IceColors.gold,
+        Icons.trending_up_rounded,
       ),
       (
         'blood_moon',
@@ -496,6 +499,7 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
         3.0,
         30,
         IceColors.crimson,
+        Icons.dark_mode_rounded,
       ),
     ];
 
@@ -506,37 +510,46 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
           subtitle: 'Notifică instant toți jucătorii prin /ws/live',
         ),
         ...presets.map((p) {
-          final (type, title, desc, mult, mins, color) = p;
+          final (type, title, desc, mult, mins, color, icon) = p;
           return IceCard(
-            margin: const EdgeInsets.only(bottom: 10),
-            borderColor: color.withValues(alpha: 0.48),
+            margin: const EdgeInsets.only(bottom: 9),
+            borderColor: color,
+            padding: const EdgeInsets.all(11),
             child: Row(
               children: [
+                McSlot(
+                  size: 42,
+                  accentColor: color,
+                  showRarityBar: true,
+                  padding: EdgeInsets.zero,
+                  child: Icon(icon, color: color, size: 19),
+                ),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         title,
-                        style: headingStyle(fontSize: 14, color: color),
+                        style: headingStyle(fontSize: 11, color: color),
                       ),
-                      const SizedBox(height: 3),
+                      const SizedBox(height: 2),
                       Text(
                         desc,
                         style: bodyStyle(
                           color: IceColors.textMuted,
-                          fontSize: 11.5,
+                          fontSize: 11,
                         ),
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 3),
                       Text(
                         '${mult}x • $mins minute',
-                        style: monoStyle(fontSize: 11, color: IceColors.frost),
+                        style: monoStyle(fontSize: 10.5, color: IceColors.iceCyan),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 8),
                 RpgGoldButton(
                   label: 'Lansează',
                   compact: true,
@@ -565,11 +578,11 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
     return SliverList(
       delegate: SliverChildListDelegate([
         SizedBox(
-          height: 34,
+          height: 32,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             itemCount: statuses.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 8),
+            separatorBuilder: (_, __) => const SizedBox(width: 6),
             itemBuilder: (_, idx) {
               final st = statuses[idx];
               return RpgChip(
@@ -585,7 +598,7 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
             },
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
         if (_tickets.isEmpty)
           const IceEmptyState(
             icon: CupertinoIcons.checkmark_shield_fill,
@@ -600,7 +613,7 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
 
             return IceCard(
               margin: const EdgeInsets.only(bottom: 10),
-              borderColor: IceColors.borderGoldSubtle,
+              borderColor: canAct ? IceColors.gold : IceColors.bevelLight,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -610,14 +623,21 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
                         child: Text(
                           t['subject']?.toString() ?? '',
                           style: headingStyle(
-                            fontSize: 13.5,
+                            fontSize: 11.5,
                             color: IceColors.goldLight,
                           ),
                         ),
                       ),
-                      Text(
-                        (t['category']?.toString() ?? '').toUpperCase(),
-                        style: monoStyle(fontSize: 10, color: IceColors.frost),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        decoration: mcFieldDecoration(accent: IceColors.iceCyan),
+                        child: Text(
+                          (t['category']?.toString() ?? '').toUpperCase(),
+                          style: monoStyle(fontSize: 9, color: IceColors.iceCyan),
+                        ),
                       ),
                     ],
                   ),
@@ -669,6 +689,7 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
     );
   }
 
+  /// Authentic Minecraft Command Block RCON Terminal.
   Widget _buildRconView(bool isAdmin) {
     if (!isAdmin) {
       return const IceEmptyState(
@@ -679,25 +700,25 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
     }
 
     const quickCmds = ['list', 'tps', 'save-all', 'whitelist list'];
-    final composerBottom = MediaQuery.of(context).padding.bottom + 82;
+    final composerBottom = MediaQuery.of(context).padding.bottom + 106;
 
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
           child: SizedBox(
             height: 32,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: quickCmds.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 8),
+              separatorBuilder: (_, __) => const SizedBox(width: 6),
               itemBuilder: (_, idx) {
                 final c = quickCmds[idx];
                 return RpgChip(
-                  label: c,
+                  label: '/$c',
                   selected: false,
                   mono: true,
-                  activeColor: IceColors.frost,
+                  activeColor: IceColors.iceCyan,
                   onTap: () => _sendRconCommand(c),
                 );
               },
@@ -707,28 +728,50 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
         const SizedBox(height: 8),
         Expanded(
           child: IceCard(
-            margin: const EdgeInsets.symmetric(horizontal: 16),
-            padding: const EdgeInsets.all(12),
-            surfaceColor: IceColors.stoneAbyss,
-            borderColor: IceColors.borderGold,
-            child: ListView.builder(
-              controller: _consoleScrollCtrl,
-              itemCount: _consoleLogs.length,
-              itemBuilder: (_, idx) {
-                final line = _consoleLogs[idx];
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Text(
-                    '${line.isMock ? '[MOCK] ' : ''}${line.text}',
-                    style: monoStyle(fontSize: 12, color: line.color),
+            margin: const EdgeInsets.symmetric(horizontal: 14),
+            padding: const EdgeInsets.all(10),
+            surfaceColor: IceColors.bevelDark,
+            borderColor: IceColors.xpGreen,
+            showRivets: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Container(width: 6, height: 6, color: IceColors.xpGreen),
+                    const SizedBox(width: 6),
+                    Text(
+                      'COMMAND BLOCK • CONSOLĂ RCON',
+                      style: pixelStyle(
+                        fontSize: 7.5,
+                        color: IceColors.xpGreen,
+                      ),
+                    ),
+                  ],
+                ),
+                const RpgDivider(verticalPadding: 6),
+                Expanded(
+                  child: ListView.builder(
+                    controller: _consoleScrollCtrl,
+                    itemCount: _consoleLogs.length,
+                    itemBuilder: (_, idx) {
+                      final line = _consoleLogs[idx];
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 7),
+                        child: Text(
+                          '${line.isMock ? '[MOCK] ' : ''}${line.text}',
+                          style: monoStyle(fontSize: 11.5, color: line.color),
+                        ),
+                      );
+                    },
                   ),
-                );
-              },
+                ),
+              ],
             ),
           ),
         ),
         Padding(
-          padding: EdgeInsets.fromLTRB(16, 10, 16, composerBottom),
+          padding: EdgeInsets.fromLTRB(14, 10, 14, composerBottom),
           child: Row(
             children: [
               Expanded(
@@ -740,21 +783,17 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
                     color: IceColors.textMuted,
                     fontSize: 12,
                   ),
-                  style: monoStyle(fontSize: 13, color: IceColors.goldLight),
+                  style: monoStyle(fontSize: 12.5, color: IceColors.goldLight),
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
+                    horizontal: 11,
                     vertical: 10,
                   ),
-                  decoration: BoxDecoration(
-                    color: IceColors.stoneAbyss,
-                    borderRadius: BorderRadius.circular(5),
-                    border: Border.all(color: IceColors.borderIron),
-                  ),
+                  decoration: mcFieldDecoration(accent: IceColors.xpGreen),
                   onSubmitted: (_) => _sendRconCommand(),
                 ),
               ),
               const SizedBox(width: 8),
-              RpgGoldButton(
+              RpgGoldButton.emerald(
                 label: 'Exec',
                 compact: true,
                 height: 39,

@@ -1,25 +1,21 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { Bell, HeartHandshake, Link2, ScrollText, Search, UserPen } from 'lucide-react';
 import {
-  Bell,
-  Coins,
-  Compass,
-  Crown,
-  Flame,
-  Gem,
-  Gift,
-  HeartHandshake,
-  Landmark,
-  Link2,
-  Package,
-  ScrollText,
-  Search,
-  Shield,
-  Snowflake,
-  Sparkles,
-  UserPen,
-  Zap,
-} from 'lucide-react';
-import { RpgDivider, RpgFrame, WaxSeal } from '../components/RpgFrame';
+  McBankChestIcon,
+  McBookIcon,
+  McChestIcon,
+  McCoinIcon,
+  McCommandBlockIcon,
+  McCrownIcon,
+  McCrystalIcon,
+  McDiamondIcon,
+  McGiftChestIcon,
+  McPlayerHead,
+  McPotionIcon,
+  McShieldIcon,
+  McSwordIcon,
+} from '../components/McIcons';
+import { McDivider, McWindow } from '../components/RpgFrame';
 import { api, formatGlaci, formatShortDate, formatTimeLeft, getErrorMessage } from '../lib/api';
 import type {
   BankStatus,
@@ -41,47 +37,37 @@ const ELEMENTS = [
   {
     key: 'ice',
     name: 'Gheață',
-    rune: 'ᛁ',
-    color: '#7CC6FE',
-    barClass: 'rpg-bar-frost',
-    icon: Snowflake,
+    color: '#55FFFF',
     bonus: 1.0,
+    icon: McCrystalIcon,
   },
   {
     key: 'aurora',
     name: 'Auroră',
-    rune: 'ᚨ',
-    color: '#3FA37A',
-    barClass: 'rpg-bar-emerald',
-    icon: Sparkles,
+    color: '#55FF55',
     bonus: 0.92,
+    icon: McPotionIcon,
   },
   {
     key: 'crystal',
     name: 'Cristal',
-    rune: 'ᚲ',
-    color: '#D4AF37',
-    barClass: 'rpg-bar-gold',
-    icon: Crown,
+    color: '#FFAA00',
     bonus: 0.85,
+    icon: McCrownIcon,
   },
   {
     key: 'storm',
     name: 'Furtună',
-    rune: 'ᚦ',
-    color: '#8DA2D6',
-    barClass: 'rpg-bar-frost',
-    icon: Zap,
+    color: '#818CF8',
     bonus: 0.78,
+    icon: McDiamondIcon,
   },
   {
     key: 'abyss',
     name: 'Abis',
-    rune: 'ᛉ',
-    color: '#9B6BCE',
-    barClass: 'rpg-bar-crimson',
-    icon: Flame,
+    color: '#FF55FF',
     bonus: 0.7,
+    icon: McSwordIcon,
   },
 ] as const;
 
@@ -101,7 +87,6 @@ export function HudPage({ user, onUserUpdated, onNavigateVault, onToast }: HudPa
   const [unreadCount, setUnreadCount] = useState(0);
   const [ledger, setLedger] = useState<LedgerEntry[]>([]);
   const [loading, setLoading] = useState(true);
-  const [avatarFailed, setAvatarFailed] = useState(false);
 
   const [claimingDaily, setClaimingDaily] = useState(false);
   const [dailyNextAt, setDailyNextAt] = useState<string | null>(null);
@@ -129,10 +114,6 @@ export function HudPage({ user, onUserUpdated, onNavigateVault, onToast }: HudPa
     setTitle(user.title);
     setBio(user.bio);
   }, [user]);
-
-  useEffect(() => {
-    setAvatarFailed(false);
-  }, [user.avatarUrl, user.username]);
 
   useEffect(() => {
     let active = true;
@@ -168,8 +149,6 @@ export function HudPage({ user, onUserUpdated, onNavigateVault, onToast }: HudPa
   const legendPower =
     user.level * 250 + user.reputation * 35 + (bank?.tier ?? 1) * 400 + extractorPower;
   const xpPct = Math.min(100, Math.round((user.xp / Math.max(1, user.xpNext)) * 100));
-  const mcAvatarSrc =
-    user.avatarUrl || `https://mc-heads.net/avatar/${encodeURIComponent(user.username)}/96`;
 
   async function handleClaimDaily() {
     setClaimingDaily(true);
@@ -185,7 +164,7 @@ export function HudPage({ user, onUserUpdated, onNavigateVault, onToast }: HudPa
       });
       onToast(
         'Curierul Nordului',
-        `Ai primit +${formatGlaci(res.rewardGlaci)} Glaci și +${res.rewardShards} Shards (Serie: ${res.streakDays} zile)!`,
+        `+${formatGlaci(res.rewardGlaci)} Glaci și +${res.rewardShards} Shards (Serie: ${res.streakDays}z)!`,
         'success',
       );
     } catch (err) {
@@ -202,7 +181,7 @@ export function HudPage({ user, onUserUpdated, onNavigateVault, onToast }: HudPa
       setReadyVaultCount(0);
       onToast(
         'Seiful Personal',
-        `${res.queuedCount} pachete au fost trimise în coada Minecraft. Folosește /claim în joc!`,
+        `${res.queuedCount} pachete trimise în Minecraft. Tastează /claim în joc!`,
         'success',
       );
     } catch (err) {
@@ -275,7 +254,7 @@ export function HudPage({ user, onUserUpdated, onNavigateVault, onToast }: HudPa
       });
       onUserUpdated(res.user);
       setEditOpen(false);
-      onToast('Profil Actualizat', 'Modificările au fost gravate în Cronică.', 'success');
+      onToast('Profil Actualizat', 'Modificările au fost salvate în Codex.', 'success');
     } catch (err) {
       onToast('Profil', getErrorMessage(err), 'error');
     } finally {
@@ -284,122 +263,34 @@ export function HudPage({ user, onUserUpdated, onNavigateVault, onToast }: HudPa
   }
 
   return (
-    <div className="space-y-6">
-      {/* RPG CHARACTER SHEET — HERO BANNER */}
-      <RpgFrame as="section" ornate tone="gold" className="p-5 sm:p-7">
-        <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
-            {/* Golden-Framed Minecraft Avatar Portrait */}
-            <div className="relative h-24 w-24 shrink-0">
-              <div className="h-full w-full rounded-[3px] border-2 border-[#D4AF37] bg-gradient-to-b from-[#2A2210] to-[#0B0F17] p-1 shadow-[0_0_0_1px_#4D3A10,0_10px_24px_rgba(0,0,0,0.85)]">
-                <div className="flex h-full w-full items-center justify-center overflow-hidden border border-[#F3D58D]/40 bg-[#0A0E16]">
-                  {!avatarFailed ? (
-                    <img
-                      src={mcAvatarSrc}
-                      alt={`Avatar Minecraft pentru ${user.username}`}
-                      onError={() => setAvatarFailed(true)}
-                      className="h-full w-full object-cover"
-                      style={{ imageRendering: 'pixelated' }}
-                    />
-                  ) : (
-                    <span className="font-display text-2xl font-extrabold tracking-wider text-[#F3D58D]">
-                      {user.displayName.slice(0, 2).toUpperCase()}
-                    </span>
-                  )}
-                </div>
-              </div>
-              {/* Level medallion */}
-              <span
-                className="absolute -bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-[2px] border border-[#F3D58D] bg-gradient-to-b from-[#D4AF37] to-[#7A5E1A] px-2 py-0.5 font-display text-[10px] font-extrabold tracking-wider text-[#191205] shadow-[0_2px_6px_rgba(0,0,0,0.85)] num"
-                title={`Nivel ${user.level}`}
-              >
-                NIV {user.level}
-              </span>
-              {/* Presence diamond */}
-              <span
-                className={`absolute -right-1 -top-1 h-3.5 w-3.5 rotate-45 border border-[#0B0F17] ${
-                  user.online ? 'bg-[#3FA37A] shadow-[0_0_8px_rgba(63,163,122,0.75)]' : 'bg-[#525E73]'
-                }`}
-                title={user.online ? 'Online în Minecraft' : 'Offline în Minecraft'}
-              />
-            </div>
-
-            {/* Identity & XP Bar */}
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className="font-display text-2xl font-extrabold tracking-wide text-[#EAE6DC] sm:text-3xl">
-                  {user.displayName}
-                </h1>
-                {user.clanTag && (
-                  <span className="inline-flex items-center rounded-[2px] border border-[#D4AF37]/60 bg-[#2A2210] px-2 py-0.5 font-display text-[11px] font-bold tracking-wider text-[#F3D58D]">
-                    [{user.clanTag}]
-                  </span>
-                )}
-                {/* Carved Rank Crest */}
-                <span className="inline-flex items-center gap-1.5 rounded-[2px] border border-[#7CC6FE]/45 bg-[#132539] px-2.5 py-0.5 font-display text-[10px] font-bold uppercase tracking-[0.14em] text-[#CBE8FF]">
-                  <Crown className="h-3 w-3 text-[#D4AF37]" />
-                  {ROLE_LABELS[user.role]} · {user.role}
-                </span>
-              </div>
-
-              <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#9EA8B8]">
-                <span className="font-mono text-[#EAE6DC]/80">@{user.username}</span>
-                <span className="text-[#7A5E1A]">◆</span>
-                <span className="italic text-[#F3D58D]/90">
-                  {user.title || 'Explorator al Nordului'}
-                </span>
-                <span className="text-[#7A5E1A]">◆</span>
-                <span className={user.mcUuid ? 'text-[#7BD9B2]' : 'text-[#9EA8B8]'}>
-                  {user.mcUuid ? 'Cont Minecraft Legat' : 'MC Neconectat'}
-                </span>
-              </p>
-
-              {user.bio && (
-                <p className="mt-1.5 max-w-xl text-xs leading-relaxed text-[#9EA8B8]">
-                  „{user.bio}”
-                </p>
-              )}
-
-              {/* RPG Experience Bar */}
-              <div className="mt-4 max-w-md">
-                <div className="mb-1.5 flex items-center justify-between text-[11px]">
-                  <span className="font-display font-bold uppercase tracking-[0.14em] text-[#D4AF37]">
-                    Experiență Eroică
-                  </span>
-                  <span className="text-[#9EA8B8] num">
-                    <strong className="text-[#EAE6DC]">{formatGlaci(user.xp)}</strong> /{' '}
-                    {formatGlaci(user.xpNext)} XP ({xpPct}%)
-                  </span>
-                </div>
-                <div className="rpg-bar-track h-3">
-                  <div
-                    className="rpg-bar-gold h-full transition-all duration-500"
-                    style={{ width: `${xpPct}%` }}
-                  />
-                </div>
-              </div>
-            </div>
+    <div className="space-y-5">
+      {/* AUTHENTIC MINECRAFT PLAYER INVENTORY CHARACTER GUI */}
+      <McWindow as="section" className="p-4 sm:p-6">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <McBookIcon className="h-5 w-5" />
+            <h1 className="font-pixel text-base font-bold text-white mc-text-shadow sm:text-lg">
+              Turnul Codexului · Inventar Erou
+            </h1>
           </div>
-
-          <div className="flex flex-wrap items-center gap-2.5 lg:flex-col lg:items-stretch">
+          <div className="flex flex-wrap gap-2">
             <button
               type="button"
               onClick={() => setEditOpen((v) => !v)}
-              className="rpg-btn-iron px-4 py-2.5"
+              className="mc-btn px-3 py-1.5 text-[10px]"
             >
-              <UserPen className="h-3.5 w-3.5 text-[#D4AF37]" />
+              <UserPen className="h-3.5 w-3.5 text-[#55FFFF]" />
               Editează Foaia
             </button>
-
             <button
               type="button"
               onClick={onNavigateVault}
-              className="rpg-btn-frost px-4 py-2.5"
+              className="mc-btn-gold px-3 py-1.5 text-[10px]"
             >
-              <Package className="h-3.5 w-3.5 text-[#7CC6FE]" />
+              <McChestIcon className="h-4 w-4" />
               Seif (/claim)
               {readyVaultCount > 0 && (
-                <span className="ml-0.5 rounded-[2px] border border-[#F3D58D] bg-[#D4AF37] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#191205] num">
+                <span className="border border-[#090B10] bg-[#1F1202] px-1.5 py-0.5 text-[9px] text-[#FFFF55]">
                   {readyVaultCount}
                 </span>
               )}
@@ -407,13 +298,186 @@ export function HudPage({ user, onUserUpdated, onNavigateVault, onToast }: HudPa
           </div>
         </div>
 
-        {editOpen && (
-          <form
-            onSubmit={handleSaveProfile}
-            className="rpg-panel-recessed mt-6 grid gap-3.5 p-4 sm:grid-cols-3"
-          >
+        <McDivider className="mb-5" />
+
+        <div className="grid gap-5 lg:grid-cols-12">
+          {/* Left: Authentic Armor-Slot Equipment Frame + Player Portrait */}
+          <div className="flex flex-col gap-3 sm:flex-row lg:col-span-5">
+            {/* 4 Vertical Equipment Slots */}
+            <div className="flex flex-row gap-2 sm:flex-col">
+              {[
+                { label: 'Coroană', icon: <McCrownIcon className="h-6 w-6" />, tip: ROLE_LABELS[user.role] },
+                { label: 'Armă', icon: <McSwordIcon className="h-6 w-6" />, tip: `Niv. ${user.level}` },
+                { label: 'Scut', icon: <McShieldIcon className="h-6 w-6" />, tip: user.clanTag ? `[${user.clanTag}]` : 'Solo' },
+                { label: 'Relicvă', icon: <McCrystalIcon className="h-6 w-6" />, tip: `${user.reputation} Rep` },
+              ].map((eq) => (
+                <div
+                  key={eq.label}
+                  className="mc-slot flex h-12 w-12 items-center justify-center sm:h-14 sm:w-14"
+                  title={`${eq.label}: ${eq.tip}`}
+                >
+                  {eq.icon}
+                </div>
+              ))}
+            </div>
+
+            {/* Player Character Preview Box */}
+            <div className="mc-panel-inset flex flex-1 flex-col items-center justify-center bg-[#090B10] p-4 text-center">
+              <div className="relative">
+                <McPlayerHead username={user.username} avatarUrl={user.avatarUrl} size={96} />
+                <span
+                  className={`absolute -right-1 -top-1 h-4 w-4 border-2 border-[#090B10] ${
+                    user.online ? 'bg-[#55FF55]' : 'bg-[#64748B]'
+                  }`}
+                  title={user.online ? 'Online în Minecraft' : 'Offline în Minecraft'}
+                />
+                <span className="absolute -bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap border-2 border-[#090B10] bg-[#15803D] px-2 py-0.5 font-pixel text-[10px] font-bold text-[#BBF7D0]">
+                  Lv.{user.level}
+                </span>
+              </div>
+
+              <h2 className="mt-4 font-pixel text-base font-bold text-white mc-text-shadow">
+                {user.displayName}
+              </h2>
+              <p className="mt-0.5 text-xs text-[#94A3B8]">
+                <span className="font-mono text-[#55FFFF]">@{user.username}</span>
+                {user.clanTag && (
+                  <span className="ml-1.5 font-pixel text-[10px] text-[#FFAA00]">[{user.clanTag}]</span>
+                )}
+              </p>
+              <p className="mt-1 font-pixel text-[10px] uppercase text-[#FFFF55]">
+                {user.title || 'Explorator al Nordului'}
+              </p>
+              <p className="mt-1 text-[11px] text-[#94A3B8]">
+                {ROLE_LABELS[user.role]} ·{' '}
+                <span className={user.mcUuid ? 'text-[#55FF55]' : 'text-[#94A3B8]'}>
+                  {user.mcUuid ? 'MC Conectat' : 'MC Neconectat'}
+                </span>
+              </p>
+              {user.bio && (
+                <p className="mt-2 max-w-[240px] text-xs italic text-[#CBD5E1]">„{user.bio}”</p>
+              )}
+            </div>
+          </div>
+
+          {/* Right: 4 Recessed Stat Plaques + XP Bar + 5 Elemental Mastery Slots */}
+          <div className="flex flex-col justify-between gap-4 lg:col-span-7">
+            {/* Stat Slot Strip */}
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              <div className="mc-slot p-3">
+                <div className="flex items-center gap-1.5">
+                  <McBankChestIcon className="h-4 w-4" />
+                  <span className="font-pixel text-[9px] uppercase text-[#94A3B8]">Avere</span>
+                </div>
+                <p className="mt-1.5 font-mono text-base font-bold text-[#FFFF55] num">
+                  {formatGlaci(networth)}
+                </p>
+                <p className="text-[10px] text-[#94A3B8] num">
+                  Banca: {loading ? '...' : formatGlaci(bank?.balance ?? 0)}
+                </p>
+              </div>
+
+              <div className="mc-slot p-3">
+                <div className="flex items-center gap-1.5">
+                  <McCoinIcon className="h-4 w-4" />
+                  <span className="font-pixel text-[9px] uppercase text-[#94A3B8]">Glaci</span>
+                </div>
+                <p className="mt-1.5 font-mono text-base font-bold text-[#FFAA00] num">
+                  {formatGlaci(user.glaci)}
+                </p>
+                <p className="text-[10px] text-[#94A3B8]">În pungă</p>
+              </div>
+
+              <div className="mc-slot p-3">
+                <div className="flex items-center gap-1.5">
+                  <McCrystalIcon className="h-4 w-4" />
+                  <span className="font-pixel text-[9px] uppercase text-[#94A3B8]">Shards</span>
+                </div>
+                <p className="mt-1.5 font-mono text-base font-bold text-[#55FFFF] num">
+                  {formatGlaci(user.shards)}
+                </p>
+                <p className="text-[10px] text-[#94A3B8]">Eveniment</p>
+              </div>
+
+              <div className="mc-slot p-3">
+                <div className="flex items-center gap-1.5">
+                  <McShieldIcon className="h-4 w-4" />
+                  <span className="font-pixel text-[9px] uppercase text-[#94A3B8]">Putere</span>
+                </div>
+                <p className="mt-1.5 font-mono text-base font-bold text-[#D8B4FE] num">
+                  {formatGlaci(legendPower)}
+                </p>
+                <p className="text-[10px] text-[#94A3B8] num">
+                  {user.reputation} Rep · {extractors.length} ext
+                </p>
+              </div>
+            </div>
+
+            {/* XP Bar */}
+            <div className="mc-panel-inset p-3.5">
+              <div className="mb-1.5 flex items-center justify-between text-xs">
+                <span className="font-pixel text-[10px] font-bold uppercase text-[#7FFF00] mc-text-shadow-sm">
+                  Experiență (Lv.{user.level})
+                </span>
+                <span className="font-mono text-[#CBD5E1] num">
+                  <strong className="text-white">{formatGlaci(user.xp)}</strong> /{' '}
+                  {formatGlaci(user.xpNext)} XP ({xpPct}%)
+                </span>
+              </div>
+              <div className="mc-xp-track h-3.5">
+                <div className="mc-xp-fill" style={{ width: `${xpPct}%` }} />
+              </div>
+            </div>
+
+            {/* 5 Elemental Slots (Authentic Inventory Row) */}
             <div>
-              <label className="mb-1.5 block font-display text-[10px] font-bold uppercase tracking-[0.12em] text-[#D4AF37]/85">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="font-pixel text-[10px] font-bold uppercase text-[#55FFFF] mc-text-shadow-sm">
+                  Sloturi Elementale (5)
+                </span>
+                <span className="font-pixel text-[9px] text-[#94A3B8] num">
+                  {extractors.length} extractoare active
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                {ELEMENTS.map((el, idx) => {
+                  const Icon = el.icon;
+                  const masteryLvl = Math.max(
+                    1,
+                    Math.min(
+                      100,
+                      Math.round((user.level * 1.4 + user.reputation * 0.4 + idx * 3) * el.bonus),
+                    ),
+                  );
+                  return (
+                    <div key={el.key} className="mc-slot flex flex-col items-center p-2.5 text-center">
+                      <Icon className="h-7 w-7" />
+                      <p
+                        className="mt-1.5 font-pixel text-[10px] font-bold mc-text-shadow-sm"
+                        style={{ color: el.color }}
+                      >
+                        {el.name}
+                      </p>
+                      <p className="font-mono text-[10px] text-[#CBD5E1] num">{masteryLvl}/100</p>
+                      <div className="mc-bar-track mt-1.5 w-full">
+                        <div
+                          className="h-full"
+                          style={{ width: `${masteryLvl}%`, backgroundColor: el.color }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Profile Edit Drawer */}
+        {editOpen && (
+          <form onSubmit={handleSaveProfile} className="mc-panel-inset mt-5 grid gap-3 p-4 sm:grid-cols-3">
+            <div>
+              <label className="mb-1 block font-pixel text-[9px] uppercase text-[#55FFFF]">
                 Nume Afișat
               </label>
               <input
@@ -422,11 +486,11 @@ export function HudPage({ user, onUserUpdated, onNavigateVault, onToast }: HudPa
                 minLength={2}
                 maxLength={24}
                 required
-                className="rpg-input"
+                className="mc-input"
               />
             </div>
             <div>
-              <label className="mb-1.5 block font-display text-[10px] font-bold uppercase tracking-[0.12em] text-[#D4AF37]/85">
+              <label className="mb-1 block font-pixel text-[9px] uppercase text-[#55FFFF]">
                 Titlu RPG
               </label>
               <input
@@ -434,11 +498,11 @@ export function HudPage({ user, onUserUpdated, onNavigateVault, onToast }: HudPa
                 onChange={(e) => setTitle(e.target.value)}
                 maxLength={32}
                 placeholder="Vânător de Auroră"
-                className="rpg-input"
+                className="mc-input"
               />
             </div>
             <div>
-              <label className="mb-1.5 block font-display text-[10px] font-bold uppercase tracking-[0.12em] text-[#D4AF37]/85">
+              <label className="mb-1 block font-pixel text-[9px] uppercase text-[#55FFFF]">
                 Biografie
               </label>
               <input
@@ -446,349 +510,210 @@ export function HudPage({ user, onUserUpdated, onNavigateVault, onToast }: HudPa
                 onChange={(e) => setBio(e.target.value)}
                 maxLength={200}
                 placeholder="Cronica ta..."
-                className="rpg-input"
+                className="mc-input"
               />
             </div>
-            <div className="sm:col-span-3 flex justify-end gap-2.5 pt-1">
-              <button type="button" onClick={() => setEditOpen(false)} className="rpg-btn-iron">
+            <div className="flex justify-end gap-2 sm:col-span-3">
+              <button type="button" onClick={() => setEditOpen(false)} className="mc-btn text-[10px]">
                 Anulează
               </button>
-              <button type="submit" disabled={savingProfile} className="rpg-btn-gold text-xs">
-                {savingProfile ? 'Se gravează...' : 'Salvează Modificările'}
+              <button type="submit" disabled={savingProfile} className="mc-btn-green text-[10px]">
+                {savingProfile ? 'Se salvează...' : 'Salvează Foaia'}
               </button>
             </div>
           </form>
         )}
-      </RpgFrame>
+      </McWindow>
 
-      {/* CLEAN 4-STAT LEDGER STRIP */}
-      <RpgFrame as="section" className="grid grid-cols-1 divide-y divide-[#D4AF37]/15 sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
-        <div className="flex flex-col justify-between p-5">
-          <div className="flex items-center justify-between">
-            <span className="font-display text-[10px] font-bold uppercase tracking-[0.16em] text-[#9EA8B8]">
-              Avere Totală
-            </span>
-            <Landmark className="h-4 w-4 text-[#D4AF37]" />
-          </div>
-          <p className="mt-2.5 font-mono text-2xl font-bold tracking-tight text-[#F3D58D] num">
-            {formatGlaci(networth)} <span className="font-display text-sm text-[#D4AF37]/80">G</span>
-          </p>
-          <p className="mt-1.5 text-[11px] text-[#9EA8B8]">
-            Banca Nordului:{' '}
-            <span className="font-mono text-[#EAE6DC]">
-              {loading ? '...' : `${formatGlaci(bank?.balance ?? 0)} G`}
-            </span>
-            {bank ? ` · Tier ${bank.tier}` : ''}
-          </p>
-        </div>
-
-        <div className="flex flex-col justify-between p-5">
-          <div className="flex items-center justify-between">
-            <span className="font-display text-[10px] font-bold uppercase tracking-[0.16em] text-[#9EA8B8]">
-              Glaci (Pungă)
-            </span>
-            <Coins className="h-4 w-4 text-[#D4AF37]" />
-          </div>
-          <p className="mt-2.5 font-mono text-2xl font-bold tracking-tight text-[#EAE6DC] num">
-            {formatGlaci(user.glaci)} <span className="font-display text-sm text-[#D4AF37]/80">G</span>
-          </p>
-          <p className="mt-1.5 text-[11px] text-[#9EA8B8]">Monedă disponibilă instant</p>
-        </div>
-
-        <div className="flex flex-col justify-between p-5">
-          <div className="flex items-center justify-between">
-            <span className="font-display text-[10px] font-bold uppercase tracking-[0.16em] text-[#9EA8B8]">
-              Shards Nordice
-            </span>
-            <Gem className="h-4 w-4 text-[#7CC6FE]" />
-          </div>
-          <p className="mt-2.5 font-mono text-2xl font-bold tracking-tight text-[#CBE8FF] num">
-            {formatGlaci(user.shards)}
-          </p>
-          <p className="mt-1.5 text-[11px] text-[#9EA8B8]">Jetoane rare de eveniment</p>
-        </div>
-
-        <div className="flex flex-col justify-between p-5">
-          <div className="flex items-center justify-between">
-            <span className="font-display text-[10px] font-bold uppercase tracking-[0.16em] text-[#9EA8B8]">
-              Putere Legendă
-            </span>
-            <Shield className="h-4 w-4 text-[#9B6BCE]" />
-          </div>
-          <p className="mt-2.5 font-mono text-2xl font-bold tracking-tight text-[#DFC4FA] num">
-            {formatGlaci(legendPower)}
-          </p>
-          <p className="mt-1.5 text-[11px] text-[#9EA8B8]">
-            Reputație: <span className="font-mono text-[#EAE6DC]">{user.reputation}</span> ·{' '}
-            {extractors.length} extractoare
-          </p>
-        </div>
-      </RpgFrame>
-
-      {/* 5-ELEMENT RUNESTONES + NORTH COURIER DECREE SCROLL */}
-      <section className="grid gap-6 lg:grid-cols-3">
-        <RpgFrame className="p-5 sm:p-6 lg:col-span-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <p className="font-display text-[10px] font-bold uppercase tracking-[0.2em] text-[#D4AF37]/80">
-                Pietrele Runice ale Nordului
-              </p>
-              <h2 className="mt-0.5 font-display text-lg font-bold tracking-wide text-[#EAE6DC]">
-                Măiestria celor 5 Elemente
-              </h2>
-            </div>
-            <span className="rounded-[2px] border border-[#7CC6FE]/35 bg-[#142538] px-2.5 py-1 font-display text-[10px] font-bold uppercase tracking-[0.12em] text-[#CBE8FF] num">
-              {extractors.length} Extractoare Active
-            </span>
-          </div>
-
-          <RpgDivider className="my-4" />
-
-          <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-5">
-            {ELEMENTS.map((el, idx) => {
-              const Icon = el.icon;
-              const masteryLvl = Math.max(
-                1,
-                Math.min(
-                  100,
-                  Math.round((user.level * 1.4 + user.reputation * 0.4 + idx * 3) * el.bonus),
-                ),
-              );
-              return (
-                <div
-                  key={el.key}
-                  className="rpg-panel-elevated flex flex-col items-center p-3.5 text-center transition duration-150 hover:border-[#D4AF37]/50"
-                >
-                  {/* Carved octagonal runestone medallion */}
-                  <div
-                    className="relative flex h-12 w-12 items-center justify-center rounded-[2px] border bg-[#0A0E16]"
-                    style={{
-                      borderColor: `${el.color}66`,
-                      boxShadow: `inset 0 0 14px ${el.color}1F`,
-                      clipPath: 'polygon(30% 0%, 70% 0%, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0% 70%, 0% 30%)',
-                    }}
-                  >
-                    <Icon className="h-5 w-5" style={{ color: el.color }} />
-                  </div>
-
-                  <p className="mt-2.5 font-display text-xs font-bold uppercase tracking-[0.12em] text-[#EAE6DC]">
-                    {el.name}
-                  </p>
-                  <p className="mt-0.5 text-[10px] text-[#9EA8B8] num">
-                    <span className="mr-1 font-serif text-xs" style={{ color: el.color }}>
-                      {el.rune}
-                    </span>
-                    <strong className="text-[#EAE6DC]">{masteryLvl}</strong> / 100
-                  </p>
-
-                  <div className="rpg-bar-track mt-3">
-                    <div
-                      className={`${el.barClass} h-full transition-all duration-500`}
-                      style={{ width: `${masteryLvl}%` }}
-                    />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </RpgFrame>
-
-        {/* NORTH COURIER DECREE SCROLL */}
-        <RpgFrame ornate tone="parchment" className="flex flex-col justify-between p-5 sm:p-6">
+      {/* COURIER CHEST, MINECRAFT /linkweb & QUICK VAULT */}
+      <section className="grid gap-4 lg:grid-cols-3">
+        {/* Daily Courier Wood Chest */}
+        <McWindow tone="wood" className="flex flex-col justify-between p-4 sm:p-5">
           <div>
-            <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start justify-between gap-2">
               <div>
-                <p className="font-display text-[10px] font-bold uppercase tracking-[0.22em] text-[#D4AF37]">
-                  Decret Zilnic
-                </p>
-                <h2 className="mt-0.5 font-display text-lg font-bold tracking-wide text-[#F3D58D]">
-                  Curierul Nordului
-                </h2>
+                <p className="font-pixel text-[9px] uppercase text-[#FFFF55]">Tain Zilnic</p>
+                <h3 className="font-pixel text-sm font-bold text-white mc-text-shadow-sm">
+                  Cufărul Curierului
+                </h3>
               </div>
-              <WaxSeal label={`${user.streakDays}z`} />
+              <div className="mc-slot flex h-11 w-11 items-center justify-center">
+                <McGiftChestIcon className="h-7 w-7" />
+              </div>
             </div>
-
-            <RpgDivider className="my-3.5" />
-
-            <p className="text-xs leading-relaxed text-[#E6D5B8]">
-              Prin porunca Archonului Citadelei, fiecare oștean care se înfățișează zilnic primește
-              tainul său în <strong className="text-[#F3D58D]">Glaci</strong> și{' '}
-              <strong className="text-[#CBE8FF]">Shards Nordice</strong>.
+            <p className="mt-2 text-xs leading-relaxed text-[#FDE68A]/90">
+              Revendică zilnic recompensa în <strong className="text-[#FFFF55]">Glaci</strong> și{' '}
+              <strong className="text-[#55FFFF]">Shards</strong>.
             </p>
-
-            <div className="mt-4 flex items-center justify-between rounded-[2px] border border-[#D4AF37]/25 bg-[#140F0A]/75 px-3 py-2 text-xs">
-              <span className="font-display text-[10px] uppercase tracking-[0.14em] text-[#BFA36F]">
-                Serie Consecutivă
-              </span>
-              <span className="font-mono font-bold text-[#F3D58D] num">
+            <div className="mc-panel-inset mt-3 flex items-center justify-between px-3 py-2 text-xs">
+              <span className="font-pixel text-[9px] uppercase text-[#CBD5E1]">Serie activă</span>
+              <span className="font-pixel text-xs font-bold text-[#FFFF55]">
                 {user.streakDays} {user.streakDays === 1 ? 'zi' : 'zile'}
               </span>
             </div>
-
             {dailyNextAt && (
-              <p className="mt-3 text-[11px] text-[#7BD9B2]">
-                Următorul sol sosește în{' '}
-                <strong className="font-mono">{formatTimeLeft(dailyNextAt)}</strong>.
+              <p className="mt-2 text-[11px] text-[#55FF55]">
+                Următorul tain: <span className="font-mono">{formatTimeLeft(dailyNextAt)}</span>
               </p>
             )}
           </div>
-
           <button
             type="button"
             onClick={handleClaimDaily}
             disabled={claimingDaily}
-            className="rpg-btn-gold mt-5 w-full py-2.5 text-xs tracking-[0.14em]"
+            className="mc-btn-gold mt-4 w-full py-2.5 text-[11px]"
           >
-            <Gift className="h-4 w-4" />
-            {claimingDaily ? 'Se desigilează...' : 'Revendică Tainul Zilnic'}
+            <McGiftChestIcon className="h-4 w-4" />
+            {claimingDaily ? 'Se deschide...' : 'Revendică Acum'}
           </button>
-        </RpgFrame>
-      </section>
+        </McWindow>
 
-      {/* MINECRAFT LINK & QUICK VAULT */}
-      <section className="grid gap-6 md:grid-cols-2">
-        <RpgFrame tone="frost" className="p-5">
-          <div className="flex items-center justify-between">
-            <h3 className="flex items-center gap-2 font-display text-sm font-bold uppercase tracking-[0.12em] text-[#CBE8FF]">
-              <Link2 className="h-4 w-4 text-[#7CC6FE]" />
-              Conectare Minecraft (/linkweb)
-            </h3>
-            <span className="text-[10px] font-display uppercase tracking-widest text-[#7CC6FE]/75">
-              10 min
-            </span>
-          </div>
-          <p className="mt-2 text-xs text-[#9EA8B8]">
-            Generează sigiliul unic și rostește comanda{' '}
-            <span className="font-mono text-[#CBE8FF]">/linkweb</span> pe serverul Minecraft pentru
-            a-ți lega contul.
-          </p>
-          {linkCode && (
-            <div className="rpg-panel-recessed mt-3 border-[#7CC6FE]/40 p-3 text-center">
-              <p className="font-mono text-2xl font-bold tracking-[0.3em] text-[#CBE8FF]">
-                {linkCode.code}
-              </p>
-              <p className="mt-1 text-[11px] text-[#9EA8B8]">
-                Expiră în {formatTimeLeft(linkCode.expiresAt)}
-              </p>
+        {/* Command Block /linkweb */}
+        <McWindow tone="frost" className="flex flex-col justify-between p-4 sm:p-5">
+          <div>
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="font-pixel text-[9px] uppercase text-[#55FFFF]">Sincronizare MC</p>
+                <h3 className="font-pixel text-sm font-bold text-white mc-text-shadow-sm">
+                  Podul /linkweb
+                </h3>
+              </div>
+              <div className="mc-slot flex h-11 w-11 items-center justify-center">
+                <McCommandBlockIcon className="h-7 w-7" />
+              </div>
             </div>
-          )}
+            <p className="mt-2 text-xs text-[#CBD5E1]">
+              Generează codul valabil 10 minute și scrie{' '}
+              <span className="font-mono text-[#55FFFF]">/linkweb</span> pe server.
+            </p>
+            {linkCode && (
+              <div className="mc-tooltip mt-3 p-2.5 text-center">
+                <p className="font-pixel text-lg font-bold tracking-[0.25em] text-[#55FFFF]">
+                  {linkCode.code}
+                </p>
+                <p className="mt-0.5 text-[10px] text-[#CBD5E1]">
+                  Expiră în {formatTimeLeft(linkCode.expiresAt)}
+                </p>
+              </div>
+            )}
+          </div>
           <button
             type="button"
             onClick={handleGenerateLinkCode}
             disabled={generatingLink}
-            className="rpg-btn-frost mt-4 w-full"
+            className="mc-btn-ice mt-4 w-full py-2.5 text-[11px]"
           >
-            {generatingLink ? 'Se forjează sigiliul...' : 'Generează Cod /linkweb'}
+            <Link2 className="h-4 w-4" />
+            {generatingLink ? 'Se generează...' : 'Generează Cod /linkweb'}
           </button>
-        </RpgFrame>
+        </McWindow>
 
-        <RpgFrame className="p-5">
-          <div className="flex items-center justify-between">
-            <h3 className="flex items-center gap-2 font-display text-sm font-bold uppercase tracking-[0.12em] text-[#EAE6DC]">
-              <Package className="h-4 w-4 text-[#D4AF37]" />
-              Seif Personal (/claim)
-            </h3>
-            <span className="font-mono text-xs font-bold text-[#F3D58D] num">
-              {readyVaultCount} gata
-            </span>
+        {/* Quick Vault /claim Chest */}
+        <McWindow tone="gold" className="flex flex-col justify-between p-4 sm:p-5">
+          <div>
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="font-pixel text-[9px] uppercase text-[#FFAA00]">Livrare în Joc</p>
+                <h3 className="font-pixel text-sm font-bold text-white mc-text-shadow-sm">
+                  Seiful (/claim)
+                </h3>
+              </div>
+              <div className="mc-slot flex h-11 w-11 items-center justify-center">
+                <McChestIcon className="h-7 w-7" />
+                {readyVaultCount > 0 && (
+                  <span className="mc-stack-count absolute bottom-0.5 right-1 text-[#FFFF55]">
+                    {readyVaultCount}
+                  </span>
+                )}
+              </div>
+            </div>
+            <p className="mt-2 text-xs text-[#CBD5E1]">
+              Ai <strong className="font-mono text-[#FFFF55]">{readyVaultCount}</strong> pachete gata
+              pentru livrare direct în inventarul Minecraft.
+            </p>
           </div>
-          <p className="mt-2 text-xs text-[#9EA8B8]">
-            Ai <strong className="font-mono text-[#EAE6DC]">{readyVaultCount}</strong> cufere pregătite
-            pentru livrare direct în inventarul tău Minecraft.
-          </p>
-          <div className="mt-4 flex gap-2.5">
+          <div className="mt-4 flex flex-col gap-2 sm:flex-row">
             <button
               type="button"
               onClick={handleClaimVault}
               disabled={claimingVault || readyVaultCount === 0}
-              className="rpg-btn-gold flex-1 text-xs"
+              className="mc-btn-gold flex-1 py-2.5 text-[10px]"
             >
-              {claimingVault ? 'Se trimite...' : 'Trimite în Joc (/claim)'}
+              {claimingVault ? '...' : 'Trimite în Joc'}
             </button>
-            <button type="button" onClick={onNavigateVault} className="rpg-btn-iron">
-              Deschide Seiful
+            <button type="button" onClick={onNavigateVault} className="mc-btn py-2.5 text-[10px]">
+              Deschide Cufăr
             </button>
           </div>
-        </RpgFrame>
+        </McWindow>
       </section>
 
-      {/* CODEX, NOTIFICATIONS & LEDGER */}
-      <section className="grid gap-6 lg:grid-cols-3">
-        {/* Codex */}
-        <RpgFrame className="p-5">
+      {/* CODEX LOOKUP, NOTIFICATIONS & LEDGER */}
+      <section className="grid gap-4 lg:grid-cols-3">
+        {/* Codex Search */}
+        <McWindow className="p-4 sm:p-5">
           <div className="mb-3 flex items-center gap-2">
-            <Compass className="h-4 w-4 text-[#D4AF37]" />
-            <h3 className="font-display text-sm font-bold uppercase tracking-[0.12em] text-[#EAE6DC]">
+            <McBookIcon className="h-5 w-5" />
+            <h3 className="font-pixel text-xs font-bold uppercase text-white mc-text-shadow-sm">
               Codex Jucători
             </h3>
           </div>
-          <RpgDivider className="mb-3.5" />
-
           <form onSubmit={handleCodexSearch} className="flex gap-2">
             <input
               value={codexQuery}
               onChange={(e) => setCodexQuery(e.target.value)}
-              placeholder="Caută erou după nume..."
-              className="rpg-input"
+              placeholder="Caută erou..."
+              className="mc-input py-1.5 text-xs"
             />
-            <button type="submit" disabled={codexLoading} className="rpg-btn-iron px-3.5">
+            <button type="submit" disabled={codexLoading} className="mc-btn-ice px-3 py-1.5">
               <Search className="h-4 w-4" />
             </button>
           </form>
 
           {codexProfile && (
-            <div className="rpg-panel-recessed mt-4 p-3.5 text-xs">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <p className="font-display text-sm font-bold text-[#EAE6DC]">
+            <div className="mc-tooltip mt-4 p-3 text-xs">
+              <div className="flex items-start gap-2.5">
+                <McPlayerHead
+                  username={codexProfile.user.username}
+                  avatarUrl={codexProfile.user.avatarUrl}
+                  size={36}
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="font-pixel text-xs font-bold text-[#55FFFF]">
                     {codexProfile.user.displayName}
                     {codexProfile.user.clanTag && (
-                      <span className="ml-1.5 text-[#D4AF37]">[{codexProfile.user.clanTag}]</span>
+                      <span className="ml-1 text-[#FFAA00]">[{codexProfile.user.clanTag}]</span>
                     )}
                   </p>
-                  <p className="text-[#9EA8B8]">
-                    @{codexProfile.user.username} · Niv. {codexProfile.user.level} · Rang #
-                    {codexProfile.stats.rank}
+                  <p className="text-[11px] text-[#CBD5E1]">
+                    @{codexProfile.user.username} · Lv.{codexProfile.user.level} · #{codexProfile.stats.rank}
                   </p>
                 </div>
-                <span className="rounded-[2px] border border-[#D4AF37]/45 bg-[#2A2210] px-2 py-0.5 font-mono font-bold text-[#F3D58D] num">
+                <span className="font-pixel text-[10px] text-[#FFFF55]">
                   {codexProfile.user.reputation} Rep
                 </span>
               </div>
-
-              <div className="mt-3 grid grid-cols-2 gap-y-1.5 gap-x-3 border-t border-[#D4AF37]/15 pt-2.5 text-[11px] text-[#9EA8B8]">
-                <div>
-                  Vânători: <strong className="text-[#EAE6DC] num">{codexProfile.stats.huntsWon}</strong>
-                </div>
-                <div>
-                  Licitații: <strong className="text-[#EAE6DC] num">{codexProfile.stats.auctionsWon}</strong>
-                </div>
-                <div>
-                  Extractoare:{' '}
-                  <strong className="text-[#EAE6DC] num">{codexProfile.stats.extractorsLevelSum}</strong>
-                </div>
-                <div>
-                  Volum:{' '}
-                  <strong className="text-[#F3D58D] num">
-                    {formatGlaci(codexProfile.stats.tradeVolume)} G
-                  </strong>
-                </div>
+              <div className="my-2 h-[1px] bg-[#5000FF]/50" />
+              <div className="grid grid-cols-2 gap-1.5 text-[11px] text-[#CBD5E1]">
+                <div>Vânători: <strong className="text-white num">{codexProfile.stats.huntsWon}</strong></div>
+                <div>Licitații: <strong className="text-white num">{codexProfile.stats.auctionsWon}</strong></div>
+                <div>Extractoare: <strong className="text-white num">{codexProfile.stats.extractorsLevelSum}</strong></div>
+                <div>Volum: <strong className="text-[#FFFF55] num">{formatGlaci(codexProfile.stats.tradeVolume)}G</strong></div>
               </div>
-
               {codexProfile.canGiveRep && (
                 <div className="mt-3 flex gap-2">
                   <input
                     value={repNote}
                     onChange={(e) => setRepNote(e.target.value)}
                     maxLength={80}
-                    placeholder="Mesaj +Rep (opțional)"
-                    className="rpg-input py-1.5 text-xs"
+                    placeholder="Notă +Rep..."
+                    className="mc-input py-1 text-xs"
                   />
                   <button
                     type="button"
                     onClick={handleGiveRep}
                     disabled={givingRep}
-                    className="rpg-btn-gold shrink-0 px-3 py-1.5 text-[11px]"
+                    className="mc-btn-green shrink-0 px-2.5 py-1 text-[10px]"
                   >
                     <HeartHandshake className="h-3.5 w-3.5" />
                     +Rep
@@ -797,79 +722,70 @@ export function HudPage({ user, onUserUpdated, onNavigateVault, onToast }: HudPa
               )}
             </div>
           )}
-        </RpgFrame>
+        </McWindow>
 
         {/* Notifications */}
-        <RpgFrame className="p-5">
+        <McWindow className="p-4 sm:p-5">
           <div className="mb-3 flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <Bell className="h-4 w-4 text-[#D4AF37]" />
-              <h3 className="font-display text-sm font-bold uppercase tracking-[0.12em] text-[#EAE6DC]">
-                Știri &amp; Solii
+              <Bell className="h-4 w-4 text-[#FFAA00]" />
+              <h3 className="font-pixel text-xs font-bold uppercase text-white mc-text-shadow-sm">
+                Notificări
               </h3>
             </div>
             {unreadCount > 0 && (
-              <span className="rounded-[2px] border border-[#C83E4D]/60 bg-[#291418] px-2 py-0.5 font-mono text-[10px] font-bold text-[#E36875] num">
+              <span className="border border-[#FF5555] bg-[#361318] px-1.5 py-0.5 font-pixel text-[9px] text-[#FF5555]">
                 {unreadCount} noi
               </span>
             )}
           </div>
-          <RpgDivider className="mb-3.5" />
-
-          <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
+          <div className="max-h-60 space-y-2 overflow-y-auto pr-1">
             {notifications.length === 0 ? (
-              <p className="py-6 text-center text-xs text-[#6B7689]">Nu ai solii noi.</p>
+              <p className="mc-panel-inset py-6 text-center text-xs text-[#64748B]">
+                Nicio notificare nouă.
+              </p>
             ) : (
               notifications.map((n) => (
                 <div
                   key={n.id}
-                  className={`rounded-[2px] border p-2.5 text-xs ${
-                    n.read
-                      ? 'border-[#2A3447]/60 bg-[#0A0E16]/55 text-[#9EA8B8]'
-                      : 'border-[#D4AF37]/38 bg-[#1E1C14]/70 text-[#EAE6DC]'
-                  }`}
+                  className={`mc-slot p-2.5 text-xs ${!n.read ? 'border-l-2 border-l-[#55FFFF]' : ''}`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-[#EAE6DC]">{n.title}</span>
-                    <span className="text-[10px] text-[#6B7689]">{formatShortDate(n.createdAt)}</span>
+                    <span className="font-bold text-white">{n.title}</span>
+                    <span className="text-[10px] text-[#64748B]">{formatShortDate(n.createdAt)}</span>
                   </div>
-                  <p className="mt-1 text-[11px] text-[#9EA8B8]">{n.body}</p>
+                  <p className="mt-0.5 text-[11px] text-[#94A3B8]">{n.body}</p>
                 </div>
               ))
             )}
           </div>
-        </RpgFrame>
+        </McWindow>
 
         {/* Ledger */}
-        <RpgFrame className="p-5">
+        <McWindow className="p-4 sm:p-5">
           <div className="mb-3 flex items-center gap-2">
-            <ScrollText className="h-4 w-4 text-[#D4AF37]" />
-            <h3 className="font-display text-sm font-bold uppercase tracking-[0.12em] text-[#EAE6DC]">
-              Registru Tranzacții
+            <ScrollText className="h-4 w-4 text-[#55FFFF]" />
+            <h3 className="font-pixel text-xs font-bold uppercase text-white mc-text-shadow-sm">
+              Registru Glaci
             </h3>
           </div>
-          <RpgDivider className="mb-3.5" />
-
-          <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
+          <div className="max-h-60 space-y-1.5 overflow-y-auto pr-1">
             {ledger.length === 0 ? (
-              <p className="py-6 text-center text-xs text-[#6B7689]">
-                Nicio însemnare în registru încă.
+              <p className="mc-panel-inset py-6 text-center text-xs text-[#64748B]">
+                Nicio tranzacție înregistrată.
               </p>
             ) : (
               ledger.map((entry) => (
-                <div
-                  key={entry.id}
-                  className="rpg-panel-recessed flex items-center justify-between px-3 py-2 text-xs"
-                >
+                <div key={entry.id} className="mc-slot flex items-center justify-between px-2.5 py-2 text-xs">
                   <div className="min-w-0 pr-2">
-                    <p className="truncate font-medium text-[#EAE6DC]">{entry.note || entry.kind}</p>
-                    <p className="text-[10px] text-[#6B7689]">{formatShortDate(entry.createdAt)}</p>
+                    <p className="truncate font-medium text-[#F1F5F9]">{entry.note || entry.kind}</p>
+                    <p className="text-[10px] text-[#64748B]">{formatShortDate(entry.createdAt)}</p>
                   </div>
                   <div className="shrink-0 text-right num">
                     {entry.deltaGlaci !== 0 && (
                       <p
-                        className={`font-semibold ${
-                          entry.deltaGlaci > 0 ? 'text-[#62C79D]' : 'text-[#E36875]'
+                        className={`font-bold ${
+                          entry.deltaGlaci > 0 ? 'text-[#55FF55]' : 'text-[#FF5555]'
                         }`}
                       >
                         {entry.deltaGlaci > 0 ? '+' : ''}
@@ -877,7 +793,7 @@ export function HudPage({ user, onUserUpdated, onNavigateVault, onToast }: HudPa
                       </p>
                     )}
                     {entry.deltaShards !== 0 && (
-                      <p className="text-[11px] text-[#7CC6FE]">
+                      <p className="text-[10px] text-[#55FFFF]">
                         {entry.deltaShards > 0 ? '+' : ''}
                         {entry.deltaShards} Shards
                       </p>
@@ -887,7 +803,7 @@ export function HudPage({ user, onUserUpdated, onNavigateVault, onToast }: HudPa
               ))
             )}
           </div>
-        </RpgFrame>
+        </McWindow>
       </section>
     </div>
   );

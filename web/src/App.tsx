@@ -1,18 +1,18 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { LogOut, Wifi, WifiOff, X } from 'lucide-react';
+import { CitadelMap, type CitadelDestination } from './components/CitadelMap';
 import {
-  Coins,
-  Compass,
-  Gem,
-  LogOut,
-  Shield,
-  Store,
-  Swords,
-  Users,
-  Wifi,
-  WifiOff,
-  X,
-} from 'lucide-react';
-import { GuildCrest, RpgDivider, RpgFrame } from './components/RpgFrame';
+  McBookIcon,
+  McCoinIcon,
+  McCommandBlockIcon,
+  McCompassIcon,
+  McCrystalIcon,
+  McEmeraldIcon,
+  McLanternIcon,
+  McPlayerHead,
+  McSwordIcon,
+} from './components/McIcons';
+import { McCrest } from './components/RpgFrame';
 import {
   api,
   clearTokens,
@@ -27,10 +27,10 @@ import { AuthPage } from './pages/AuthPage';
 import { CommunityPage } from './pages/CommunityPage';
 import { HudPage } from './pages/HudPage';
 import { MarketPage, type MarketSubTab } from './pages/MarketPage';
-import { RpgPage } from './pages/RpgPage';
+import { RpgPage, type RpgSubTab } from './pages/RpgPage';
 import type { UserSummary } from './types';
 
-type MainTab = 'hud' | 'market' | 'rpg' | 'community' | 'admin';
+type MainTab = 'citadel' | 'hud' | 'market' | 'rpg' | 'community' | 'admin';
 
 interface ToastItem {
   id: string;
@@ -42,8 +42,9 @@ interface ToastItem {
 export function App() {
   const [user, setUser] = useState<UserSummary | null>(null);
   const [bootstrapping, setBootstrapping] = useState(true);
-  const [activeTab, setActiveTab] = useState<MainTab>('hud');
+  const [activeTab, setActiveTab] = useState<MainTab>('citadel');
   const [marketInitialSubTab, setMarketInitialSubTab] = useState<MarketSubTab>('exchange');
+  const [rpgInitialSubTab, setRpgInitialSubTab] = useState<RpgSubTab>('extractors');
   const [wsConnected, setWsConnected] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
@@ -119,6 +120,46 @@ export function App() {
     };
   }, [user, pushToast]);
 
+  const isStaff = hasMinRole(user?.role, 'helper');
+
+  // Hotbar keyboard shortcuts (1..6 & Esc) when not typing in a field
+  useEffect(() => {
+    if (!user) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      if (e.key === '1') {
+        setActiveTab('citadel');
+      } else if (e.key === '2') {
+        setActiveTab('hud');
+      } else if (e.key === '3') {
+        setMarketInitialSubTab('exchange');
+        setActiveTab('market');
+      } else if (e.key === '4') {
+        setRpgInitialSubTab('extractors');
+        setActiveTab('rpg');
+      } else if (e.key === '5') {
+        setActiveTab('community');
+      } else if (e.key === '6' && isStaff) {
+        setActiveTab('admin');
+      } else if (e.key === 'Escape' && activeTab !== 'citadel') {
+        setActiveTab('citadel');
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [user, isStaff, activeTab]);
+
   async function handleLogout() {
     const rt = getRefreshToken() ?? undefined;
     try {
@@ -129,26 +170,38 @@ export function App() {
     clearTokens();
     liveSocket.disconnect();
     setUser(null);
-    setActiveTab('hud');
+    setActiveTab('citadel');
   }
 
   const handlePurseUpdated = useCallback((purseGlaci: number) => {
     setUser((prev) => (prev ? { ...prev, glaci: purseGlaci } : prev));
   }, []);
 
+  const handleCitadelNavigate = useCallback((dest: CitadelDestination) => {
+    if (dest.tab === 'market') {
+      setMarketInitialSubTab(dest.subTab);
+    }
+    if (dest.tab === 'rpg' && dest.subTab) {
+      setRpgInitialSubTab(dest.subTab);
+    }
+    setActiveTab(dest.tab);
+  }, []);
+
   if (bootstrapping) {
     return (
-      <div className="relative min-h-screen flex items-center justify-center bg-[#0B0F17]">
-        <div className="frost-dust" aria-hidden="true" />
-        <div className="relative z-10 flex flex-col items-center gap-4 px-6 text-center">
-          <GuildCrest size="lg" className="rune-pulse" />
-          <div className="w-48">
-            <RpgDivider tone="gold" />
+      <div className="relative flex min-h-screen items-center justify-center bg-[#0C0F16] px-4">
+        <div className="mc-snow-layer" aria-hidden="true" />
+        <div className="mc-window relative z-10 flex flex-col items-center gap-4 px-10 py-8 text-center">
+          <McCrest className="h-14 w-14 mc-float" />
+          <div>
+            <p className="font-pixel text-sm font-bold text-[#55FFFF] mc-text-shadow">
+              Se încarcă Citadela...
+            </p>
+            <p className="mt-1 text-xs text-[#94A3B8]">Se construiesc chunk-urile IceLegends v4</p>
           </div>
-          <p className="font-display text-sm font-bold uppercase tracking-[0.22em] text-[#D4AF37]">
-            Porțile Citadelei se deschid...
-          </p>
-          <p className="text-xs text-[#9EA8B8]">Se restabilește legătura cu IceLegends v4</p>
+          <div className="mc-xp-track w-52">
+            <div className="mc-xp-fill w-2/3 mc-pulse" />
+          </div>
         </div>
       </div>
     );
@@ -157,10 +210,11 @@ export function App() {
   if (!user) {
     return (
       <>
-        <div className="frost-dust" aria-hidden="true" />
+        <div className="mc-snow-layer" aria-hidden="true" />
         <AuthPage
           onAuthenticated={(loggedUser) => {
             setUser(loggedUser);
+            setActiveTab('citadel');
             pushToast('Bine ai venit!', `Bun găsit în Citadelă, ${loggedUser.displayName}!`, 'success');
           }}
         />
@@ -168,129 +222,121 @@ export function App() {
     );
   }
 
-  const isStaff = hasMinRole(user.role, 'helper');
-  const navItems: { id: MainTab; label: string; icon: typeof Compass }[] = [
-    { id: 'hud', label: 'Erou', icon: Compass },
-    { id: 'market', label: 'Târg', icon: Store },
-    { id: 'rpg', label: 'RPG', icon: Swords },
-    { id: 'community', label: 'Breaslă', icon: Users },
-    ...(isStaff ? [{ id: 'admin' as const, label: 'Sfat', icon: Shield }] : []),
+  const xpPct = Math.min(100, Math.round((user.xp / Math.max(1, user.xpNext)) * 100));
+
+  const hotbarItems: {
+    id: MainTab;
+    keyNum: string;
+    label: string;
+    icon: ReactNode;
+  }[] = [
+    { id: 'citadel', keyNum: '1', label: 'Citadela', icon: <McCompassIcon className="h-6 w-6 sm:h-7 sm:w-7" /> },
+    { id: 'hud', keyNum: '2', label: 'Codex', icon: <McBookIcon className="h-6 w-6 sm:h-7 sm:w-7" /> },
+    { id: 'market', keyNum: '3', label: 'Piață', icon: <McEmeraldIcon className="h-6 w-6 sm:h-7 sm:w-7" /> },
+    { id: 'rpg', keyNum: '4', label: 'RPG', icon: <McSwordIcon className="h-6 w-6 sm:h-7 sm:w-7" /> },
+    { id: 'community', keyNum: '5', label: 'Social', icon: <McLanternIcon className="h-6 w-6 sm:h-7 sm:w-7" /> },
+    ...(isStaff
+      ? [
+          {
+            id: 'admin' as const,
+            keyNum: '6',
+            label: 'Admin',
+            icon: <McCommandBlockIcon className="h-6 w-6 sm:h-7 sm:w-7" />,
+          },
+        ]
+      : []),
   ];
 
   return (
-    <div className="relative min-h-screen pb-24 md:pb-12">
-      <div className="frost-dust" aria-hidden="true" />
+    <div className="relative min-h-screen pb-32">
+      <div className="mc-snow-layer" aria-hidden="true" />
 
-      {/* Ornate Nordic Citadel Top Bar */}
-      <header className="sticky top-0 z-30 border-b border-[#7A5E1A]/75 bg-[#0D121D]/95 backdrop-blur-md shadow-[0_10px_28px_-10px_rgba(0,0,0,0.92),inset_0_-1px_0_rgba(212,175,55,0.28)]">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-2.5 sm:px-6">
-          <div className="flex items-center gap-7">
-            <button
-              type="button"
-              onClick={() => setActiveTab('hud')}
-              className="group flex items-center gap-3 text-left"
-            >
-              <GuildCrest size="sm" className="transition duration-200 group-hover:scale-105" />
-              <div>
-                <p className="font-display text-lg font-extrabold leading-none tracking-[0.14em] text-[#EAE6DC]">
-                  ICE<span className="text-[#D4AF37]">LEGENDS</span>
-                </p>
-                <p className="mt-1 flex items-center gap-1.5 font-display text-[9px] font-semibold uppercase tracking-[0.26em] text-[#9EA8B8]">
-                  <span className="h-1 w-1 rotate-45 bg-[#7CC6FE]" aria-hidden="true" />
-                  Citadela Nordului · IV
-                </p>
-              </div>
-            </button>
-
-            <nav className="hidden md:flex items-center gap-1" aria-label="Navigare principală">
-              {navItems.map((item) => {
-                const Icon = item.icon;
-                const active = activeTab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => {
-                      if (item.id === 'market') setMarketInitialSubTab('exchange');
-                      setActiveTab(item.id);
-                    }}
-                    className={`relative inline-flex items-center gap-2 px-4 py-2.5 font-display text-xs font-bold uppercase tracking-[0.14em] transition duration-150 ${
-                      active
-                        ? 'text-[#F3D58D]'
-                        : 'text-[#9EA8B8] hover:text-[#EAE6DC]'
-                    }`}
-                  >
-                    <Icon
-                      className={`h-3.5 w-3.5 ${
-                        active ? 'text-[#D4AF37]' : 'text-[#6B7689]'
-                      }`}
-                    />
-                    {item.label}
-                    {active && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute inset-x-2 -bottom-[11px] flex flex-col items-center"
-                      >
-                        <span className="h-1.5 w-1.5 rotate-45 bg-[#F3D58D] shadow-[0_0_6px_rgba(212,175,55,0.65)]" />
-                        <span className="mt-[-3.5px] h-[2px] w-full bg-gradient-to-r from-transparent via-[#D4AF37] to-transparent" />
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </nav>
-          </div>
-
-          <div className="flex items-center gap-2.5">
-            {/* Forged Glaci / Shards Purse Plaque */}
-            <div className="hidden sm:flex items-center divide-x divide-[#D4AF37]/20 rounded-[2px] border border-[#7A5E1A]/80 bg-[#0A0E16]/90 shadow-[inset_0_1px_4px_rgba(0,0,0,0.65)]">
-              <div className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-[#F3D58D] num" title="Glaci în pungă">
-                <Coins className="h-3.5 w-3.5 text-[#D4AF37]" />
-                <span>{formatGlaci(user.glaci)}</span>
-                <span className="font-display text-[10px] font-bold tracking-wider text-[#D4AF37]/75">
-                  G
+      {/* Compact Top GUI Header when NOT on Citadel Map */}
+      {activeTab !== 'citadel' && (
+        <header className="sticky top-0 z-30 border-b-[3px] border-[#090B10] bg-[#161922] shadow-[inset_0_-2px_0_#2F3647,0_4px_0_rgba(0,0,0,0.6)]">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2.5 px-3 py-2 sm:px-6">
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setActiveTab('citadel')}
+                className="mc-btn-ice px-3 py-1.5 text-[10px] sm:text-xs"
+              >
+                <X className="h-3.5 w-3.5" />
+                Înapoi la Citadelă
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('citadel')}
+                className="hidden sm:flex items-center gap-2 pl-1"
+              >
+                <McCrest className="h-7 w-7" />
+                <span className="font-pixel text-sm font-bold text-white mc-text-shadow-sm">
+                  ICE<span className="text-[#55FFFF]">LEGENDS</span>
                 </span>
-              </div>
-              <div className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold text-[#CBE8FF] num" title="Shards de eveniment">
-                <Gem className="h-3.5 w-3.5 text-[#7CC6FE]" />
-                <span>{formatGlaci(user.shards)}</span>
-              </div>
+              </button>
             </div>
 
-            {/* Live Connection Rune Indicator */}
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-[2px] border px-2.5 py-1.5 font-display text-[10px] font-bold uppercase tracking-[0.12em] ${
-                wsConnected
-                  ? 'border-[#3FA37A]/45 bg-[#122620] text-[#7BD9B2]'
-                  : 'border-[#C83E4D]/50 bg-[#291418] text-[#E36875]'
-              }`}
-              title={wsConnected ? 'Legătură Live activă' : 'Legătură Live întreruptă'}
-            >
-              <span
-                className={`h-1.5 w-1.5 rotate-45 ${
-                  wsConnected ? 'bg-[#3FA37A]' : 'bg-[#C83E4D]'
-                }`}
-                aria-hidden="true"
-              />
-              {wsConnected ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
-              <span className="hidden lg:inline">{wsConnected ? 'Live' : 'Offline'}</span>
-            </span>
+            <div className="flex items-center gap-2">
+              <div className="mc-panel-inset hidden sm:flex items-center gap-3 px-2.5 py-1">
+                <span className="flex items-center gap-1.5 text-xs font-bold text-[#FFFF55] num">
+                  <McCoinIcon className="h-4 w-4" />
+                  {formatGlaci(user.glaci)} <span className="font-pixel text-[9px] text-[#FFAA00]">G</span>
+                </span>
+                <span className="h-3.5 w-[2px] bg-[#2D3548]" aria-hidden="true" />
+                <span className="flex items-center gap-1.5 text-xs font-bold text-[#55FFFF] num">
+                  <McCrystalIcon className="h-4 w-4" />
+                  {formatGlaci(user.shards)}
+                </span>
+              </div>
 
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="rpg-btn-iron px-2.5 py-1.5 text-[11px]"
-              title="Părăsește Citadela"
-            >
-              <LogOut className="h-3.5 w-3.5 text-[#C83E4D]" />
-              <span className="hidden sm:inline">Ieșire</span>
-            </button>
+              <span
+                className={`inline-flex items-center gap-1 border-2 border-[#090B10] px-2 py-1 font-pixel text-[9px] font-bold uppercase ${
+                  wsConnected ? 'bg-[#0F2A1A] text-[#55FF55]' : 'bg-[#2C1216] text-[#FF5555]'
+                }`}
+              >
+                {wsConnected ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
+                <span className="hidden md:inline">{wsConnected ? 'LIVE' : 'OFF'}</span>
+              </span>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('hud')}
+                className="hidden md:flex items-center"
+                title={user.displayName}
+              >
+                <McPlayerHead username={user.username} avatarUrl={user.avatarUrl} size={30} />
+              </button>
+
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="mc-btn px-2.5 py-1.5 text-[10px]"
+                title="Ieșire"
+              >
+                <LogOut className="h-3.5 w-3.5 text-[#FF5555]" />
+              </button>
+            </div>
           </div>
-        </div>
-      </header>
+        </header>
+      )}
 
       {/* Main Content Area */}
-      <main className="relative z-10 mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
+      <main
+        className={`relative z-10 mx-auto max-w-7xl px-3 sm:px-6 ${
+          activeTab === 'citadel' ? 'pt-3 sm:pt-4' : 'pt-5 sm:pt-6'
+        }`}
+      >
+        {activeTab === 'citadel' && (
+          <CitadelMap
+            user={user}
+            isStaff={isStaff}
+            wsConnected={wsConnected}
+            onNavigate={handleCitadelNavigate}
+            onUserUpdated={setUser}
+            onLogout={handleLogout}
+            onToast={pushToast}
+          />
+        )}
         {activeTab === 'hud' && (
           <HudPage
             user={user}
@@ -311,7 +357,11 @@ export function App() {
           />
         )}
         {activeTab === 'rpg' && (
-          <RpgPage onPurseUpdated={handlePurseUpdated} onToast={pushToast} />
+          <RpgPage
+            initialSubTab={rpgInitialSubTab}
+            onPurseUpdated={handlePurseUpdated}
+            onToast={pushToast}
+          />
         )}
         {activeTab === 'community' && (
           <CommunityPage user={user} onUserUpdated={setUser} onToast={pushToast} />
@@ -319,73 +369,110 @@ export function App() {
         {activeTab === 'admin' && isStaff && <AdminPage user={user} onToast={pushToast} />}
       </main>
 
-      {/* Mobile Bottom Tavern Bar */}
-      <nav
-        className="fixed bottom-0 inset-x-0 z-30 border-t border-[#7A5E1A]/85 bg-[#0D121D]/98 backdrop-blur-md shadow-[0_-10px_28px_rgba(0,0,0,0.8)] md:hidden"
-        aria-label="Navigare mobilă"
-      >
-        <div className="flex items-stretch justify-around px-1">
-          {navItems.map((item) => {
-            const Icon = item.icon;
+      {/* Fixed Authentic Minecraft XP Bar + Bottom Hotbar */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex flex-col items-center px-2 pb-2.5 sm:pb-3">
+        {/* XP Bar floating right above the Hotbar */}
+        <div className="pointer-events-auto relative mb-1.5 w-full max-w-[420px] sm:max-w-[480px]">
+          <div className="pointer-events-none absolute inset-x-0 -top-4 flex justify-center">
+            <span
+              className="font-pixel text-sm font-bold text-[#7FFF00]"
+              style={{
+                textShadow:
+                  '2px 0 0 #090B10, -2px 0 0 #090B10, 0 2px 0 #090B10, 0 -2px 0 #090B10, 2px 2px 0 #090B10',
+              }}
+              title={`XP: ${formatGlaci(user.xp)} / ${formatGlaci(user.xpNext)} (${xpPct}%)`}
+            >
+              Lv.{user.level}
+            </span>
+          </div>
+          <div className="mc-xp-track w-full">
+            <div className="mc-xp-fill" style={{ width: `${xpPct}%` }} />
+          </div>
+        </div>
+
+        {/* Hotbar */}
+        <nav className="mc-hotbar pointer-events-auto" aria-label="Hotbar principal">
+          {hotbarItems.map((item) => {
             const active = activeTab === item.id;
             return (
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setActiveTab(item.id)}
-                className={`relative flex flex-1 flex-col items-center gap-1 py-2.5 font-display text-[10px] font-bold uppercase tracking-[0.1em] transition ${
-                  active ? 'text-[#F3D58D]' : 'text-[#9EA8B8]'
+                onClick={() => {
+                  if (item.id === 'market') setMarketInitialSubTab('exchange');
+                  if (item.id === 'rpg') setRpgInitialSubTab('extractors');
+                  setActiveTab(item.id);
+                }}
+                className={`mc-hotbar-slot h-14 w-[52px] sm:h-[62px] sm:w-[74px] ${
+                  active ? 'mc-hotbar-slot-active' : ''
                 }`}
+                title={`${item.label} [${item.keyNum}]`}
+                aria-current={active ? 'page' : undefined}
               >
-                {active && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute top-0 left-1/2 flex -translate-x-1/2 flex-col items-center"
-                  >
-                    <span className="h-[2px] w-10 bg-gradient-to-r from-transparent via-[#D4AF37] to-transparent" />
-                    <span className="-mt-[3.5px] h-1.5 w-1.5 rotate-45 bg-[#F3D58D]" />
-                  </span>
-                )}
-                <Icon className={`h-4 w-4 ${active ? 'text-[#D4AF37]' : 'text-[#6B7689]'}`} />
-                {item.label}
+                <span className="absolute left-1 top-0.5 font-pixel text-[8px] font-bold text-[#94A3B8] mc-text-shadow-sm">
+                  {item.keyNum}
+                </span>
+                <div className={active ? 'scale-105' : 'opacity-90'}>{item.icon}</div>
+                <span
+                  className={`mt-0.5 font-pixel text-[8px] font-bold tracking-tight mc-text-shadow-sm sm:text-[9px] ${
+                    active ? 'text-[#FFFF55]' : 'text-[#CBD5E1]'
+                  }`}
+                >
+                  {item.label}
+                </span>
               </button>
             );
           })}
-        </div>
-      </nav>
+        </nav>
+      </div>
 
-      {/* Live Decree Toast Stack */}
-      <div className="fixed right-4 top-20 z-50 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2.5">
-        {toasts.map((t) => (
-          <RpgFrame
-            key={t.id}
-            tone={t.tone === 'error' ? 'crimson' : t.tone === 'success' ? 'gold' : 'frost'}
-            className="flex items-start justify-between gap-2.5 p-3.5 text-xs"
-          >
-            <div className="min-w-0">
-              <p
-                className={`font-display text-xs font-bold uppercase tracking-wider ${
-                  t.tone === 'error'
-                    ? 'text-[#E36875]'
-                    : t.tone === 'success'
-                      ? 'text-[#F3D58D]'
-                      : 'text-[#CBE8FF]'
-                }`}
-              >
-                {t.title}
-              </p>
-              <p className="mt-1 text-[#EAE6DC]/90 leading-relaxed">{t.body}</p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setToasts((prev) => prev.filter((item) => item.id !== t.id))}
-              className="shrink-0 text-[#9EA8B8] transition hover:text-[#F3D58D]"
-              aria-label="Închide notificarea"
+      {/* Authentic Minecraft Advancement Toast Stack */}
+      <div className="fixed right-3 top-16 z-50 flex w-80 max-w-[calc(100vw-1.5rem)] flex-col gap-2">
+        {toasts.map((t) => {
+          const borderAccent =
+            t.tone === 'error'
+              ? 'border-[#FF5555]'
+              : t.tone === 'success'
+                ? 'border-[#55FF55]'
+                : 'border-[#55FFFF]';
+          const titleColor =
+            t.tone === 'error'
+              ? 'text-[#FF5555]'
+              : t.tone === 'success'
+                ? 'text-[#FFFF55]'
+                : 'text-[#55FFFF]';
+
+          return (
+            <div
+              key={t.id}
+              className={`mc-window flex items-start gap-2.5 border-2 p-3 ${borderAccent}`}
             >
-              <X className="h-4 w-4" />
-            </button>
-          </RpgFrame>
-        ))}
+              <div className="mc-slot flex h-9 w-9 shrink-0 items-center justify-center">
+                {t.tone === 'error' ? (
+                  <McCommandBlockIcon className="h-6 w-6" />
+                ) : t.tone === 'success' ? (
+                  <McEmeraldIcon className="h-6 w-6" />
+                ) : (
+                  <McCrystalIcon className="h-6 w-6" />
+                )}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className={`font-pixel text-[10px] font-bold uppercase mc-text-shadow-sm ${titleColor}`}>
+                  {t.title}
+                </p>
+                <p className="mt-0.5 text-xs leading-snug text-[#F1F5F9]">{t.body}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setToasts((prev) => prev.filter((item) => item.id !== t.id))}
+                className="shrink-0 text-[#94A3B8] hover:text-white"
+                aria-label="Închide notificarea"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          );
+        })}
       </div>
     </div>
   );

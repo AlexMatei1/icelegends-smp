@@ -1,35 +1,49 @@
 import type { Rarity } from '../types';
 
-const RARITY_STYLES: Record<
+export const RARITY_CONFIG: Record<
   Rarity,
-  { label: string; classes: string; dot: string; shimmer?: boolean }
+  {
+    label: string;
+    textHex: string;
+    borderHex: string;
+    bgHex: string;
+    slotGlow: string;
+  }
 > = {
   common: {
     label: 'Comun',
-    classes: 'border-[#525E73]/55 bg-[#19202D] text-[#B8C1CF]',
-    dot: '#9EA8B8',
+    textHex: '#CBD5E1',
+    borderHex: '#475569',
+    bgHex: '#1A1F2B',
+    slotGlow: 'rgba(148,163,184,0.16)',
   },
   frost: {
     label: 'Gheață',
-    classes: 'border-[#7CC6FE]/45 bg-[#142538] text-[#CBE8FF]',
-    dot: '#7CC6FE',
+    textHex: '#55FFFF',
+    borderHex: '#38BDF8',
+    bgHex: '#102433',
+    slotGlow: 'rgba(85,255,255,0.28)',
   },
   rare: {
     label: 'Rar',
-    classes: 'border-[#3FA37A]/55 bg-[#132922] text-[#7BD9B2]',
-    dot: '#3FA37A',
+    textHex: '#55FF55',
+    borderHex: '#22C55E',
+    bgHex: '#0F2618',
+    slotGlow: 'rgba(85,255,85,0.26)',
   },
   mythic: {
     label: 'Mitic',
-    classes: 'border-[#9B6BCE]/65 bg-[#251A36] text-[#DFC4FA] shadow-rune',
-    dot: '#C4A0EC',
-    shimmer: true,
+    textHex: '#FF55FF',
+    borderHex: '#A855F7',
+    bgHex: '#241233',
+    slotGlow: 'rgba(192,132,252,0.34)',
   },
   glacial: {
     label: 'Glacial',
-    classes: 'border-[#D4AF37]/70 bg-[#2A2210] text-[#F3D58D] shadow-gold',
-    dot: '#F3D58D',
-    shimmer: true,
+    textHex: '#FFAA00',
+    borderHex: '#FACC15',
+    bgHex: '#291E08',
+    slotGlow: 'rgba(250,204,21,0.35)',
   },
 };
 
@@ -39,17 +53,22 @@ interface RarityBadgeProps {
 }
 
 export function RarityBadge({ rarity, className = '' }: RarityBadgeProps) {
-  const cfg = RARITY_STYLES[rarity];
+  const cfg = RARITY_CONFIG[rarity];
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-[2px] border px-2 py-0.5 font-display text-[10px] font-bold uppercase tracking-[0.1em] ${cfg.classes} ${cfg.shimmer ? 'rarity-shimmer' : ''} ${className}`}
+      className={`inline-flex items-center gap-1 border-2 px-1.5 py-0.5 font-pixel text-[9px] font-bold uppercase tracking-wider mc-text-shadow-sm ${className}`}
+      style={{
+        color: cfg.textHex,
+        borderColor: cfg.borderHex,
+        backgroundColor: cfg.bgHex,
+      }}
     >
       <span
         aria-hidden="true"
-        className="h-1.5 w-1.5 rotate-45 shrink-0"
-        style={{ backgroundColor: cfg.dot }}
+        className="h-1.5 w-1.5 shrink-0"
+        style={{ backgroundColor: cfg.textHex }}
       />
-      <span className="relative z-10">{cfg.label}</span>
+      {cfg.label}
     </span>
   );
 }

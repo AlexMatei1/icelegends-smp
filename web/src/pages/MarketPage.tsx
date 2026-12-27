@@ -3,21 +3,25 @@ import {
   ArrowDownRight,
   ArrowUpRight,
   Clock,
-  Coins,
-  Gavel,
-  Landmark,
+  LayoutGrid,
+  List,
   MoonStar,
-  Package,
   Plus,
   RefreshCw,
   Search,
   ShoppingCart,
-  Store,
-  TrendingUp,
 } from 'lucide-react';
+import {
+  McBankChestIcon,
+  McChestIcon,
+  McCoinIcon,
+  McEmeraldIcon,
+  McGavelIcon,
+  McItemIcon,
+} from '../components/McIcons';
 import { PriceSparkline } from '../components/PriceSparkline';
-import { RarityBadge } from '../components/RarityBadge';
-import { RpgDivider, RpgFrame, RpgSectionHeader } from '../components/RpgFrame';
+import { RARITY_CONFIG, RarityBadge } from '../components/RarityBadge';
+import { McDivider, McWindow, McWindowHeader } from '../components/RpgFrame';
 import {
   api,
   formatGlaci,
@@ -71,6 +75,7 @@ export function MarketPage({
   const [items, setItems] = useState<ExchangeItem[]>([]);
   const [category, setCategory] = useState<'' | ItemCategory>('');
   const [searchQ, setSearchQ] = useState('');
+  const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [historyRange, setHistoryRange] = useState<'1h' | '24h' | '7d'>('24h');
   const [historyPoints, setHistoryPoints] = useState<PricePoint[]>([]);
@@ -102,6 +107,7 @@ export function MarketPage({
   const [vaultStatusFilter, setVaultStatusFilter] = useState<VaultStatus>('ready');
   const [vaultItems, setVaultItems] = useState<VaultItem[]>([]);
   const [vaultReadyCount, setVaultReadyCount] = useState(0);
+  const [selectedVaultItem, setSelectedVaultItem] = useState<VaultItem | null>(null);
   const [claimingAll, setClaimingAll] = useState(false);
 
   useEffect(() => {
@@ -196,6 +202,7 @@ export function MarketPage({
         if (!active) return;
         setVaultItems(res.items);
         setVaultReadyCount(res.readyCount);
+        setSelectedVaultItem(res.items[0] ?? null);
       })
       .catch((err) => onToast('Seiful Personal', getErrorMessage(err), 'error'));
     return () => {
@@ -270,6 +277,13 @@ export function MarketPage({
     [items, selectedItemId],
   );
 
+  // Double-Chest grid padding (always multiple of 9, minimum 27 slots)
+  const chestSlotCount = Math.max(27, Math.ceil(vaultItems.length / 9) * 9);
+  const chestSlots: (VaultItem | null)[] = Array.from(
+    { length: chestSlotCount },
+    (_, i) => vaultItems[i] ?? null,
+  );
+
   async function handleExchangeTrade(side: 'buy' | 'sell') {
     if (!selectedItem) return;
     const qty = Math.max(1, Math.floor(Number(tradeQty) || 0));
@@ -298,7 +312,7 @@ export function MarketPage({
         onPurseUpdated(res.purseGlaci);
         onToast(
           'Vânzare Instant',
-          `Ai vândut ${qty}x ${res.item.name} și ai încasat +${formatGlaci(res.earnedGlaci)} G.`,
+          `Ai vândut ${qty}x ${res.item.name} pentru +${formatGlaci(res.earnedGlaci)} G.`,
           'success',
         );
       }
@@ -313,11 +327,7 @@ export function MarketPage({
     const raw = bidAmounts[auction.id];
     const amount = Math.floor(Number(raw || auction.minNextBid));
     if (!Number.isFinite(amount) || amount < auction.minNextBid) {
-      onToast(
-        'Ofertă Invalidă',
-        `Oferta minimă este ${formatGlaci(auction.minNextBid)} Glaci.`,
-        'error',
-      );
+      onToast('Ofertă Invalidă', `Minim: ${formatGlaci(auction.minNextBid)} Glaci.`, 'error');
       return;
     }
     setBiddingId(auction.id);
@@ -350,7 +360,7 @@ export function MarketPage({
       });
       setAuctions((prev) => [res.auction, ...prev]);
       setShowCreateAuction(false);
-      onToast('Licitație Creată', `${res.auction.itemName} a fost listat pe piață.`, 'success');
+      onToast('Licitație Creată', `${res.auction.itemName} listat pe piață.`, 'success');
     } catch (err) {
       onToast('Licitație Nouă', getErrorMessage(err), 'error');
     } finally {
@@ -364,7 +374,7 @@ export function MarketPage({
       if (action === 'deposit' || action === 'withdraw') {
         const amt = Math.floor(Number(bankAmount));
         if (!Number.isFinite(amt) || amt < 1) {
-          onToast('Banca Nordului', 'Introdu o sumă validă (minim 1 Glaci).', 'error');
+          onToast('Banca Nordului', 'Introdu o sumă validă (min 1 Glaci).', 'error');
           return;
         }
         const updated =
@@ -375,24 +385,20 @@ export function MarketPage({
         onToast(
           'Banca Nordului',
           action === 'deposit'
-            ? `Ai depus ${formatGlaci(amt)} G în seif.`
-            : `Ai retras ${formatGlaci(amt)} G în pungă.`,
+            ? `Ai depus ${formatGlaci(amt)} G.`
+            : `Ai retras ${formatGlaci(amt)} G.`,
           'success',
         );
       } else if (action === 'interest') {
         const res = await api.bankClaimInterest();
         setBank(res.bank);
         onPurseUpdated(res.bank.purseGlaci);
-        onToast('Dobândă Colectată', `+${formatGlaci(res.claimedGlaci)} Glaci adăugați!`, 'success');
+        onToast('Dobândă Colectată', `+${formatGlaci(res.claimedGlaci)} Glaci!`, 'success');
       } else {
         const res = await api.bankUpgrade();
         setBank(res.bank);
         onPurseUpdated(res.bank.purseGlaci);
-        onToast(
-          'Upgrade Bancă',
-          `Seiful a fost upgradat la Tier ${res.upgradedToTier} (${res.bank.tierName}).`,
-          'success',
-        );
+        onToast('Upgrade Bancă', `Seiful a ajuns la Tier ${res.upgradedToTier}.`, 'success');
       }
     } catch (err) {
       onToast('Banca Nordului', getErrorMessage(err), 'error');
@@ -428,9 +434,10 @@ export function MarketPage({
       setVaultReadyCount(0);
       const refreshed = await api.getVault(vaultStatusFilter);
       setVaultItems(refreshed.items);
+      setSelectedVaultItem(refreshed.items[0] ?? null);
       onToast(
         'Seiful Personal',
-        `${res.queuedCount} iteme trimise în Minecraft. Tastează /claim în joc!`,
+        `${res.queuedCount} iteme trimise în coadă. Tastează /claim în Minecraft!`,
         'success',
       );
     } catch (err) {
@@ -441,43 +448,51 @@ export function MarketPage({
   }
 
   return (
-    <div className="space-y-6">
-      <RpgSectionHeader
-        eyebrow="Economia Nordului"
-        title="Târgul Citadelei"
-        subtitle="Negoț live de resurse, licitații cu anti-snipe Noaptea Polară, Banca Nordului și Seiful Personal"
-        icon={<Store className="h-5 w-5" />}
+    <div className="space-y-4">
+      <McWindowHeader
+        badge="Economia Citadelei"
+        title="Târgul & Seiful de Gheață"
+        subtitle="Bursă live, Casa de Licitații, Banca Nordului și Cufărul /claim (9 coloane MC)"
+        icon={<McEmeraldIcon className="h-7 w-7" />}
+        accent="green"
         right={
-          <div className="inline-flex items-center gap-2 rounded-[2px] border border-[#D4AF37]/45 bg-[#1D1910] px-3.5 py-2 text-xs font-bold text-[#F3D58D] num">
-            <Coins className="h-4 w-4 text-[#D4AF37]" />
-            <span>Pungă: {formatGlaci(user.glaci)} Glaci</span>
+          <div className="mc-panel-inset flex items-center gap-2 px-3 py-1.5 font-mono text-xs font-bold text-[#FFFF55] num">
+            <McCoinIcon className="h-4 w-4" />
+            <span>{formatGlaci(user.glaci)} G</span>
           </div>
         }
       />
 
-      {/* Sub-navigation stone tablets */}
-      <div className="flex flex-wrap gap-2">
+      {/* Creative Inventory Style Tabs */}
+      <div className="flex flex-wrap gap-1.5">
         {(
           [
-            { id: 'exchange', label: 'Piața de Gheață', icon: TrendingUp },
-            { id: 'auctions', label: 'Casa de Licitații', icon: Gavel },
-            { id: 'bank', label: 'Banca & Bursa', icon: Landmark },
-            { id: 'vault', label: 'Seif (/claim)', icon: Package },
+            { id: 'exchange', label: 'Piața de Gheață', icon: <McEmeraldIcon className="h-4 w-4" /> },
+            { id: 'auctions', label: 'Licitații', icon: <McGavelIcon className="h-4 w-4" /> },
+            { id: 'bank', label: 'Banca & Bursa', icon: <McBankChestIcon className="h-4 w-4" /> },
+            { id: 'vault', label: 'Seif (/claim)', icon: <McChestIcon className="h-4 w-4" /> },
           ] as const
         ).map((tab) => {
-          const Icon = tab.icon;
           const active = subTab === tab.id;
           return (
             <button
               key={tab.id}
               type="button"
               onClick={() => setSubTab(tab.id)}
-              className={active ? 'rpg-subtab-active' : 'rpg-subtab'}
+              className={
+                active
+                  ? tab.id === 'auctions'
+                    ? 'mc-tab-active-purple'
+                    : tab.id === 'vault'
+                      ? 'mc-tab-active-gold'
+                      : 'mc-tab-active'
+                  : 'mc-tab'
+              }
             >
-              <Icon className="h-3.5 w-3.5" />
+              {tab.icon}
               {tab.label}
               {tab.id === 'vault' && vaultReadyCount > 0 && (
-                <span className="rounded-[2px] bg-[#D4AF37] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#191205] num">
+                <span className="border border-[#090B10] bg-[#FFAA00] px-1.5 py-0.5 text-[9px] text-[#1F1202]">
                   {vaultReadyCount}
                 </span>
               )}
@@ -486,137 +501,237 @@ export function MarketPage({
         })}
       </div>
 
-      {/* 1. PIAȚA DE GHEAȚĂ */}
+      {/* 1. PIAȚA DE GHEAȚĂ — CHEST SLOT SHOP + PURPLE LORE INSPECTOR */}
       {subTab === 'exchange' && (
-        <div className="grid gap-6 lg:grid-cols-3">
-          <div className="space-y-4 lg:col-span-2">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <div className="relative min-w-[200px] flex-1">
-                <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-[#D4AF37]/70" />
-                <input
-                  value={searchQ}
-                  onChange={(e) => setSearchQ(e.target.value)}
-                  placeholder="Caută resurse, relicve, esențe..."
-                  className="rpg-input pl-9"
-                />
+        <div className="grid gap-5 lg:grid-cols-12">
+          <div className="space-y-3 lg:col-span-8">
+            <McWindow className="p-3.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative min-w-[180px] flex-1">
+                  <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-[#94A3B8]" />
+                  <input
+                    value={searchQ}
+                    onChange={(e) => setSearchQ(e.target.value)}
+                    placeholder="Caută resurse..."
+                    className="mc-input py-1.5 pl-8 text-xs"
+                  />
+                </div>
+                <div className="flex gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('grid')}
+                    className={viewMode === 'grid' ? 'mc-btn-ice px-2 py-1.5' : 'mc-btn px-2 py-1.5'}
+                    title="Grilă Inventar"
+                  >
+                    <LayoutGrid className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('table')}
+                    className={viewMode === 'table' ? 'mc-btn-ice px-2 py-1.5' : 'mc-btn px-2 py-1.5'}
+                    title="Registru Tabel"
+                  >
+                    <List className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </div>
-              <div className="flex flex-wrap gap-1.5">
+
+              <div className="mt-2.5 flex flex-wrap gap-1.5">
                 {CATEGORIES.map((cat) => (
                   <button
                     key={cat.value || 'all'}
                     type="button"
                     onClick={() => setCategory(cat.value)}
-                    className={`rounded-[2px] border px-2.5 py-1.5 font-display text-[10px] font-bold uppercase tracking-[0.1em] transition ${
+                    className={
                       category === cat.value
-                        ? 'border-[#D4AF37]/65 bg-[#2A2210] text-[#F3D58D]'
-                        : 'border-[#2A3447] bg-[#121826]/70 text-[#9EA8B8] hover:border-[#D4AF37]/35 hover:text-[#EAE6DC]'
-                    }`}
+                        ? 'mc-btn-gold px-2.5 py-1 text-[10px]'
+                        : 'mc-btn px-2.5 py-1 text-[10px]'
+                    }
                   >
                     {cat.label}
                   </button>
                 ))}
               </div>
-            </div>
+            </McWindow>
 
-            <RpgFrame className="overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="border-b border-[#D4AF37]/25 bg-[#0C111C]">
-                    <tr>
-                      <th className="rpg-th px-4 py-3">Resursă</th>
-                      <th className="rpg-th px-4 py-3">Cumpără</th>
-                      <th className="rpg-th px-4 py-3">Vinde</th>
-                      <th className="rpg-th px-4 py-3">24h</th>
-                      <th className="rpg-th px-4 py-3 text-right">În Seif</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#D4AF37]/10">
-                    {items.map((item) => {
-                      const isSel = selectedItem?.itemId === item.itemId;
-                      const isUp = item.change24hPct >= 0;
-                      return (
-                        <tr
-                          key={item.itemId}
-                          onClick={() => setSelectedItemId(item.itemId)}
-                          className={`cursor-pointer transition ${
-                            isSel
-                              ? 'bg-[#252016]/85 shadow-[inset_3px_0_0_#D4AF37]'
-                              : 'hover:bg-[#182133]/75'
+            <McWindow className="p-3.5 sm:p-4">
+              {viewMode === 'grid' ? (
+                <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5">
+                  {items.map((item) => {
+                    const isSel = selectedItem?.itemId === item.itemId;
+                    const isUp = item.change24hPct >= 0;
+                    const rar = RARITY_CONFIG[item.rarity];
+                    return (
+                      <button
+                        key={item.itemId}
+                        type="button"
+                        onClick={() => setSelectedItemId(item.itemId)}
+                        className={`mc-slot flex flex-col items-center justify-between p-2.5 text-center ${
+                          isSel ? 'mc-slot-active z-10' : ''
+                        }`}
+                        style={{
+                          boxShadow: isSel
+                            ? undefined
+                            : `inset 2px 2px 0 #080A0E, inset -2px -2px 0 #323A4D, inset 0 0 14px ${rar.slotGlow}`,
+                        }}
+                      >
+                        <div className="relative flex h-10 w-10 items-center justify-center">
+                          <McItemIcon
+                            iconKey={item.iconKey}
+                            category={item.category}
+                            itemId={item.itemId}
+                            className="h-9 w-9"
+                          />
+                          {item.stockHeld > 0 && (
+                            <span className="mc-stack-count absolute -bottom-1 -right-2 text-[#FFFF55]">
+                              {item.stockHeld}
+                            </span>
+                          )}
+                        </div>
+                        <p
+                          className="mt-2 line-clamp-1 w-full font-pixel text-[9px] font-bold"
+                          style={{ color: rar.textHex }}
+                        >
+                          {item.name}
+                        </p>
+                        <p className="mt-0.5 font-mono text-[11px] font-bold text-white num">
+                          {formatGlaci(item.buyPrice)} G
+                        </p>
+                        <span
+                          className={`font-mono text-[10px] font-bold num ${
+                            isUp ? 'text-[#55FF55]' : 'text-[#FF5555]'
                           }`}
                         >
-                          <td className="px-4 py-3.5">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-semibold text-[#EAE6DC]">{item.name}</span>
-                              <RarityBadge rarity={item.rarity} />
-                            </div>
-                          </td>
-                          <td className="px-4 py-3.5 font-semibold text-[#CBE8FF] num">
-                            {formatGlaci(item.buyPrice)} G
-                          </td>
-                          <td className="px-4 py-3.5 font-semibold text-[#F3D58D] num">
-                            {formatGlaci(item.sellPrice)} G
-                          </td>
-                          <td className="px-4 py-3.5 num">
-                            <span
-                              className={`inline-flex items-center gap-0.5 font-semibold ${
-                                isUp ? 'text-[#62C79D]' : 'text-[#E36875]'
-                              }`}
-                            >
-                              {isUp ? (
-                                <ArrowUpRight className="h-3.5 w-3.5" />
-                              ) : (
-                                <ArrowDownRight className="h-3.5 w-3.5" />
-                              )}
-                              {isUp ? '+' : ''}
-                              {item.change24hPct.toFixed(2)}%
-                            </span>
-                          </td>
-                          <td className="px-4 py-3.5 text-right font-semibold text-[#EAE6DC] num">
-                            {item.stockHeld}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                    {items.length === 0 && (
+                          {isUp ? '+' : ''}
+                          {item.change24hPct.toFixed(1)}%
+                        </span>
+                      </button>
+                    );
+                  })}
+                  {items.length === 0 && (
+                    <p className="col-span-full py-10 text-center text-xs text-[#64748B]">
+                      Nicio resursă găsită pe Piața de Gheață.
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="border-b-2 border-[#090B10] bg-[#12151D]">
                       <tr>
-                        <td colSpan={5} className="px-4 py-10 text-center text-[#6B7689]">
-                          Nicio resursă găsită pe Piața de Gheață.
-                        </td>
+                        <th className="px-3 py-2.5 font-pixel text-[10px] text-[#55FFFF]">Item</th>
+                        <th className="px-3 py-2.5 font-pixel text-[10px] text-[#55FFFF]">Buy</th>
+                        <th className="px-3 py-2.5 font-pixel text-[10px] text-[#FFAA00]">Sell</th>
+                        <th className="px-3 py-2.5 font-pixel text-[10px] text-[#94A3B8]">24h</th>
+                        <th className="px-3 py-2.5 text-right font-pixel text-[10px] text-[#94A3B8]">
+                          Seif
+                        </th>
                       </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </RpgFrame>
+                    </thead>
+                    <tbody className="divide-y divide-[#090B10]">
+                      {items.map((item) => {
+                        const isSel = selectedItem?.itemId === item.itemId;
+                        const isUp = item.change24hPct >= 0;
+                        return (
+                          <tr
+                            key={item.itemId}
+                            onClick={() => setSelectedItemId(item.itemId)}
+                            className={`cursor-pointer ${
+                              isSel ? 'bg-[#262F42]' : 'hover:bg-[#222836]'
+                            }`}
+                          >
+                            <td className="px-3 py-2.5">
+                              <div className="flex items-center gap-2">
+                                <McItemIcon
+                                  iconKey={item.iconKey}
+                                  category={item.category}
+                                  itemId={item.itemId}
+                                  className="h-6 w-6"
+                                />
+                                <span className="font-semibold text-white">{item.name}</span>
+                                <RarityBadge rarity={item.rarity} />
+                              </div>
+                            </td>
+                            <td className="px-3 py-2.5 font-bold text-[#55FFFF] num">
+                              {formatGlaci(item.buyPrice)} G
+                            </td>
+                            <td className="px-3 py-2.5 font-bold text-[#FFFF55] num">
+                              {formatGlaci(item.sellPrice)} G
+                            </td>
+                            <td className="px-3 py-2.5 num">
+                              <span
+                                className={`inline-flex items-center gap-0.5 font-bold ${
+                                  isUp ? 'text-[#55FF55]' : 'text-[#FF5555]'
+                                }`}
+                              >
+                                {isUp ? (
+                                  <ArrowUpRight className="h-3.5 w-3.5" />
+                                ) : (
+                                  <ArrowDownRight className="h-3.5 w-3.5" />
+                                )}
+                                {isUp ? '+' : ''}
+                                {item.change24hPct.toFixed(2)}%
+                              </span>
+                            </td>
+                            <td className="px-3 py-2.5 text-right font-bold text-white num">
+                              {item.stockHeld}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </McWindow>
           </div>
 
-          {/* Right Trade + Sparkline Card */}
-          <RpgFrame ornate tone="gold" className="h-fit p-5">
+          {/* Right: Authentic Minecraft Purple Tooltip Lore & Trade Box */}
+          <McWindow className="h-fit p-4 lg:col-span-4">
             {selectedItem ? (
-              <>
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <h3 className="font-display text-lg font-bold tracking-wide text-[#EAE6DC]">
-                      {selectedItem.name}
-                    </h3>
-                    <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                      <RarityBadge rarity={selectedItem.rarity} />
-                      <span className="text-[11px] text-[#9EA8B8] num">
-                        Vol 24h: {formatGlaci(selectedItem.volume24h)}
-                      </span>
+              <div className="space-y-4">
+                {/* Purple MC Tooltip Header */}
+                <div className="mc-tooltip p-3.5">
+                  <div className="flex items-center gap-3">
+                    <div className="mc-slot flex h-12 w-12 shrink-0 items-center justify-center">
+                      <McItemIcon
+                        iconKey={selectedItem.iconKey}
+                        category={selectedItem.category}
+                        itemId={selectedItem.itemId}
+                        className="h-8 w-8"
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <h3
+                        className="truncate font-pixel text-sm font-bold"
+                        style={{ color: RARITY_CONFIG[selectedItem.rarity].textHex }}
+                      >
+                        {selectedItem.name}
+                      </h3>
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                        <RarityBadge rarity={selectedItem.rarity} />
+                        <span className="font-mono text-[10px] text-[#94A3B8] num">
+                          Vol: {formatGlaci(selectedItem.volume24h)}
+                        </span>
+                      </div>
                     </div>
                   </div>
-                  <div className="rpg-panel-recessed flex gap-0.5 p-0.5">
+                </div>
+
+                {/* History Range Switch */}
+                <div className="flex items-center justify-between">
+                  <span className="font-pixel text-[10px] text-[#94A3B8]">ISTORIC PREȚ</span>
+                  <div className="flex gap-1">
                     {(['1h', '24h', '7d'] as const).map((r) => (
                       <button
                         key={r}
                         type="button"
                         onClick={() => setHistoryRange(r)}
-                        className={`rounded-[1px] px-2 py-1 font-mono text-[10px] font-bold transition ${
+                        className={
                           historyRange === r
-                            ? 'bg-[#2A2210] text-[#F3D58D] border border-[#D4AF37]/50'
-                            : 'text-[#9EA8B8] hover:text-[#EAE6DC]'
-                        }`}
+                            ? 'mc-btn-ice px-2 py-0.5 text-[9px]'
+                            : 'mc-btn px-2 py-0.5 text-[9px]'
+                        }
                       >
                         {r}
                       </button>
@@ -624,41 +739,37 @@ export function MarketPage({
                   </div>
                 </div>
 
-                <div className="mt-4">
-                  <PriceSparkline
-                    points={historyPoints}
-                    height={112}
-                    showLabels
-                    positive={selectedItem.change24hPct >= 0}
-                  />
-                </div>
+                <PriceSparkline
+                  points={historyPoints}
+                  height={110}
+                  showLabels
+                  positive={selectedItem.change24hPct >= 0}
+                />
 
-                <div className="rpg-panel-recessed mt-4 grid grid-cols-2 divide-x divide-[#D4AF37]/15 p-3 text-xs">
-                  <div className="pr-3">
-                    <p className="font-display text-[9px] font-bold uppercase tracking-[0.14em] text-[#9EA8B8]">
-                      Preț Cumpărare
-                    </p>
-                    <p className="mt-1 font-mono text-base font-bold text-[#CBE8FF] num">
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="mc-slot p-2.5 text-center">
+                    <p className="font-pixel text-[9px] text-[#94A3B8]">CUMPĂRARE</p>
+                    <p className="mt-1 font-mono text-sm font-bold text-[#55FFFF] num">
                       {formatGlaci(selectedItem.buyPrice)} G
                     </p>
                   </div>
-                  <div className="pl-3">
-                    <p className="font-display text-[9px] font-bold uppercase tracking-[0.14em] text-[#9EA8B8]">
-                      Preț Vânzare
-                    </p>
-                    <p className="mt-1 font-mono text-base font-bold text-[#F3D58D] num">
+                  <div className="mc-slot p-2.5 text-center">
+                    <p className="font-pixel text-[9px] text-[#94A3B8]">VÂNZARE</p>
+                    <p className="mt-1 font-mono text-sm font-bold text-[#FFFF55] num">
                       {formatGlaci(selectedItem.sellPrice)} G
                     </p>
                   </div>
                 </div>
 
-                <div className="mt-4 space-y-3">
+                <div className="space-y-2.5">
                   <div>
-                    <label className="mb-1.5 flex justify-between text-[11px]">
-                      <span className="font-display font-bold uppercase tracking-[0.1em] text-[#D4AF37]/85">
-                        Cantitate (1–10.000)
+                    <label className="mb-1 flex justify-between text-[11px]">
+                      <span className="font-pixel text-[9px] uppercase text-[#55FFFF]">
+                        Cantitate
                       </span>
-                      <span className="text-[#9EA8B8] num">În seif: {selectedItem.stockHeld}</span>
+                      <span className="font-mono text-[#94A3B8] num">
+                        În Seif: <strong className="text-white">{selectedItem.stockHeld}</strong>
+                      </span>
                     </label>
                     <input
                       type="number"
@@ -666,16 +777,16 @@ export function MarketPage({
                       max={10000}
                       value={tradeQty}
                       onChange={(e) => setTradeQty(e.target.value)}
-                      className="rpg-input num"
+                      className="mc-input num"
                     />
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2.5">
+                  <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
                       disabled={trading}
                       onClick={() => handleExchangeTrade('buy')}
-                      className="rpg-btn-frost py-2.5"
+                      className="mc-btn-green py-2.5 text-[10px]"
                     >
                       <ShoppingCart className="h-3.5 w-3.5" />
                       Cumpără
@@ -684,44 +795,40 @@ export function MarketPage({
                       type="button"
                       disabled={trading || selectedItem.stockHeld <= 0}
                       onClick={() => handleExchangeTrade('sell')}
-                      className="rpg-btn-gold py-2.5 text-xs"
+                      className="mc-btn-gold py-2.5 text-[10px]"
                     >
                       Vinde
                     </button>
                   </div>
 
-                  <p className="text-[11px] text-[#9EA8B8] num">
-                    Total estimat cumpărare:{' '}
-                    <strong className="text-[#F3D58D]">
+                  <p className="text-center font-mono text-[11px] text-[#94A3B8] num">
+                    Cost estimat:{' '}
+                    <strong className="text-[#FFFF55]">
                       {formatGlaci(selectedItem.buyPrice * Math.max(1, Number(tradeQty) || 1))} G
                     </strong>
                   </p>
                 </div>
-              </>
+              </div>
             ) : (
-              <p className="py-10 text-center text-sm text-[#6B7689]">
-                Selectează o resursă pentru registru și schimb.
+              <p className="py-10 text-center text-xs text-[#64748B]">
+                Selectează un slot din Piața de Gheață.
               </p>
             )}
-          </RpgFrame>
+          </McWindow>
         </div>
       )}
 
-      {/* 2. CASA DE LICITAȚII + NOAPTEA POLARĂ */}
+      {/* 2. CASA DE LICITAȚII */}
       {subTab === 'auctions' && (
-        <div className="space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-1.5">
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-wrap gap-1.5">
               {(['ending', 'price', 'newest'] as const).map((s) => (
                 <button
                   key={s}
                   type="button"
                   onClick={() => setAuctionSort(s)}
-                  className={`rounded-[2px] border px-3 py-1.5 font-display text-[10px] font-bold uppercase tracking-[0.12em] transition ${
-                    auctionSort === s
-                      ? 'border-[#D4AF37]/65 bg-[#2A2210] text-[#F3D58D]'
-                      : 'border-[#2A3447] bg-[#121826]/70 text-[#9EA8B8] hover:text-[#EAE6DC]'
-                  }`}
+                  className={auctionSort === s ? 'mc-btn-purple px-3 py-1.5 text-[10px]' : 'mc-btn px-3 py-1.5 text-[10px]'}
                 >
                   {s === 'ending' ? 'Se termină curând' : s === 'price' ? 'Preț' : 'Cele mai noi'}
                 </button>
@@ -730,26 +837,24 @@ export function MarketPage({
             <button
               type="button"
               onClick={() => setShowCreateAuction((v) => !v)}
-              className="rpg-btn-gold text-xs"
+              className="mc-btn-gold px-3 py-1.5 text-[10px]"
             >
-              <Plus className="h-4 w-4" />
-              Creează Licitație
+              <Plus className="h-3.5 w-3.5" />
+              Listează Lot
             </button>
           </div>
 
           {showCreateAuction && (
             <form
               onSubmit={handleCreateAuction}
-              className="rpg-panel grid gap-3.5 p-5 sm:grid-cols-2 lg:grid-cols-5"
+              className="mc-window-purple grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-5"
             >
               <div>
-                <label className="mb-1.5 block font-display text-[10px] font-bold uppercase tracking-[0.12em] text-[#D4AF37]/85">
-                  Item din Seif
-                </label>
+                <label className="mb-1 block font-pixel text-[9px] text-[#E9D5FF]">Item Seif</label>
                 <select
                   value={newAucItemId}
                   onChange={(e) => setNewAucItemId(e.target.value)}
-                  className="rpg-input"
+                  className="mc-input py-1.5 text-xs"
                   required
                 >
                   {vaultItems.length === 0 && <option value="">Seif gol</option>}
@@ -761,42 +866,36 @@ export function MarketPage({
                 </select>
               </div>
               <div>
-                <label className="mb-1.5 block font-display text-[10px] font-bold uppercase tracking-[0.12em] text-[#D4AF37]/85">
-                  Cantitate
-                </label>
+                <label className="mb-1 block font-pixel text-[9px] text-[#E9D5FF]">Cantitate</label>
                 <input
                   type="number"
                   min={1}
                   max={1000}
                   value={newAucQty}
                   onChange={(e) => setNewAucQty(e.target.value)}
-                  className="rpg-input num"
+                  className="mc-input py-1.5 text-xs num"
                   required
                 />
               </div>
               <div>
-                <label className="mb-1.5 block font-display text-[10px] font-bold uppercase tracking-[0.12em] text-[#D4AF37]/85">
-                  Preț Start (Glaci)
-                </label>
+                <label className="mb-1 block font-pixel text-[9px] text-[#E9D5FF]">Start (G)</label>
                 <input
                   type="number"
                   min={1}
                   value={newAucStart}
                   onChange={(e) => setNewAucStart(e.target.value)}
-                  className="rpg-input num"
+                  className="mc-input py-1.5 text-xs num"
                   required
                 />
               </div>
               <div>
-                <label className="mb-1.5 block font-display text-[10px] font-bold uppercase tracking-[0.12em] text-[#D4AF37]/85">
-                  Durată
-                </label>
+                <label className="mb-1 block font-pixel text-[9px] text-[#E9D5FF]">Durată</label>
                 <select
                   value={newAucDuration}
                   onChange={(e) =>
                     setNewAucDuration(Number(e.target.value) as 1 | 6 | 12 | 24 | 48)
                   }
-                  className="rpg-input"
+                  className="mc-input py-1.5 text-xs"
                 >
                   {[1, 6, 12, 24, 48].map((h) => (
                     <option key={h} value={h}>
@@ -809,78 +908,81 @@ export function MarketPage({
                 <button
                   type="submit"
                   disabled={creatingAuction || !newAucItemId}
-                  className="rpg-btn-gold w-full py-2.5 text-xs"
+                  className="mc-btn-gold w-full py-2 text-[10px]"
                 >
-                  {creatingAuction ? 'Se listează...' : 'Listează Lotul'}
+                  {creatingAuction ? '...' : 'Pornește Licitația'}
                 </button>
               </div>
             </form>
           )}
 
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid gap-3.5 md:grid-cols-2 xl:grid-cols-3">
             {auctions.map((auc) => {
               const remainingMs = new Date(auc.endsAt).getTime() - nowMs;
               const isPolarNight = remainingMs > 0 && remainingMs <= 60_000;
               return (
-                <RpgFrame
+                <McWindow
                   key={auc.id}
-                  tone={isPolarNight ? 'violet' : 'slate'}
-                  ornate={isPolarNight}
+                  tone={isPolarNight ? 'purple' : 'slate'}
                   className="flex flex-col justify-between p-4"
                 >
                   <div>
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <h4 className="font-display text-base font-bold text-[#EAE6DC]">
-                          {auc.itemName}{' '}
-                          <span className="font-mono text-xs font-semibold text-[#7CC6FE] num">
-                            x{auc.quantity}
-                          </span>
-                        </h4>
-                        <p className="text-[11px] text-[#9EA8B8]">
-                          Vânzător: <span className="text-[#EAE6DC]/80">{auc.sellerUsername}</span>
-                        </p>
+                    <div className="flex items-start gap-3">
+                      <div className="mc-slot flex h-12 w-12 shrink-0 items-center justify-center">
+                        <McItemIcon itemId={auc.itemId} className="h-8 w-8" />
+                        <span className="mc-stack-count absolute bottom-0 right-0.5 text-white">
+                          {auc.quantity}
+                        </span>
                       </div>
-                      <RarityBadge rarity={auc.rarity} />
+                      <div className="min-w-0 flex-1">
+                        <h4
+                          className="truncate font-pixel text-xs font-bold"
+                          style={{ color: RARITY_CONFIG[auc.rarity].textHex }}
+                        >
+                          {auc.itemName}
+                        </h4>
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                          <RarityBadge rarity={auc.rarity} />
+                          <span className="text-[10px] text-[#94A3B8]">
+                            de {auc.sellerUsername}
+                          </span>
+                        </div>
+                      </div>
                     </div>
 
                     {isPolarNight && (
-                      <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-[2px] border border-[#9B6BCE]/60 bg-[#251A36] px-2.5 py-0.5 font-display text-[10px] font-bold uppercase tracking-wider text-[#DFC4FA]">
+                      <div className="mt-2.5 flex items-center gap-1.5 border-2 border-[#C084FC] bg-[#2D1445] px-2 py-1 font-pixel text-[9px] font-bold text-[#F3E8FF] mc-pulse">
                         <MoonStar className="h-3.5 w-3.5" />
-                        Noaptea Polară · Anti-Snipe +60s
+                        NOAPTEA POLARĂ · +60s Anti-Snipe
                       </div>
                     )}
 
-                    <div className="rpg-panel-recessed mt-3.5 grid grid-cols-2 divide-x divide-[#D4AF37]/15 p-3 text-xs">
-                      <div className="pr-2.5">
-                        <p className="font-display text-[9px] font-bold uppercase tracking-[0.12em] text-[#9EA8B8]">
-                          Ofertă Curentă
-                        </p>
-                        <p className="mt-0.5 font-mono font-bold text-[#F3D58D] num">
+                    <div className="mt-3 grid grid-cols-2 gap-2">
+                      <div className="mc-slot p-2">
+                        <p className="font-pixel text-[8px] text-[#94A3B8]">OFERTĂ</p>
+                        <p className="mt-0.5 font-mono text-xs font-bold text-[#FFFF55] num">
                           {formatGlaci(auc.currentBid || auc.startingBid)} G
                         </p>
                       </div>
-                      <div className="pl-2.5">
-                        <p className="font-display text-[9px] font-bold uppercase tracking-[0.12em] text-[#9EA8B8]">
-                          Timp Rămas
-                        </p>
-                        <p className="mt-0.5 flex items-center gap-1 font-mono font-semibold text-[#CBE8FF] num">
-                          <Clock className="h-3.5 w-3.5 text-[#7CC6FE]" />
+                      <div className="mc-slot p-2">
+                        <p className="font-pixel text-[8px] text-[#94A3B8]">TIMP</p>
+                        <p className="mt-0.5 flex items-center gap-1 font-mono text-xs font-bold text-[#55FFFF] num">
+                          <Clock className="h-3 w-3" />
                           {formatTimeLeft(auc.endsAt, nowMs)}
                         </p>
                       </div>
                     </div>
 
-                    <p className="mt-2.5 text-[11px] text-[#9EA8B8]">
+                    <p className="mt-2 text-[11px] text-[#94A3B8]">
                       Lider:{' '}
-                      <strong className="text-[#EAE6DC]">
-                        {auc.highestBidderUsername ?? 'Nicio ofertă'}
+                      <strong className="text-white">
+                        {auc.highestBidderUsername ?? 'Nimeni'}
                       </strong>{' '}
                       <span className="num">({auc.bidCount} oferte)</span>
                     </p>
                   </div>
 
-                  <div className="mt-4 flex gap-2">
+                  <div className="mt-3 flex gap-2">
                     <input
                       type="number"
                       min={auc.minNextBid}
@@ -888,25 +990,25 @@ export function MarketPage({
                       onChange={(e) =>
                         setBidAmounts((prev) => ({ ...prev, [auc.id]: e.target.value }))
                       }
-                      className="rpg-input py-1.5 text-xs num"
+                      className="mc-input py-1.5 text-xs num"
                     />
                     <button
                       type="button"
                       disabled={biddingId === auc.id || remainingMs <= 0}
                       onClick={() => handleBid(auc)}
-                      className="rpg-btn-gold shrink-0 px-3 py-1.5 text-[11px]"
+                      className="mc-btn-gold shrink-0 px-3 py-1.5 text-[10px]"
                     >
-                      <Gavel className="h-3.5 w-3.5" />
-                      Licitează
+                      <McGavelIcon className="h-3.5 w-3.5" />
+                      Bid
                     </button>
                   </div>
-                </RpgFrame>
+                </McWindow>
               );
             })}
             {auctions.length === 0 && (
-              <RpgFrame className="p-10 text-center text-sm text-[#6B7689] md:col-span-2 xl:col-span-3">
-                Nu există licitații active în Casa de Licitații.
-              </RpgFrame>
+              <McWindow className="p-10 text-center text-xs text-[#64748B] md:col-span-2 xl:col-span-3">
+                Nu există licitații active acum.
+              </McWindow>
             )}
           </div>
         </div>
@@ -914,41 +1016,42 @@ export function MarketPage({
 
       {/* 3. BANCA NORDULUI & BURSA */}
       {subTab === 'bank' && (
-        <div className="grid gap-6 lg:grid-cols-2">
-          <RpgFrame ornate tone="gold" className="space-y-4 p-5 sm:p-6">
+        <div className="grid gap-5 lg:grid-cols-2">
+          <McWindow tone="gold" className="space-y-4 p-4 sm:p-5">
             <div className="flex items-start justify-between gap-2">
-              <div>
-                <p className="font-display text-[10px] font-bold uppercase tracking-[0.2em] text-[#D4AF37]/80">
-                  Tezaurul Regal
-                </p>
-                <h3 className="mt-0.5 font-display text-lg font-bold text-[#EAE6DC]">
-                  Banca Nordului
-                </h3>
-                <p className="text-xs text-[#9EA8B8]">
-                  {bank ? `${bank.tierName} · Tier ${bank.tier} / 5` : 'Se deschide seiful...'}
-                </p>
+              <div className="flex items-center gap-3">
+                <div className="mc-slot flex h-12 w-12 items-center justify-center">
+                  <McBankChestIcon className="h-8 w-8" />
+                </div>
+                <div>
+                  <p className="font-pixel text-[9px] uppercase text-[#FFAA00]">Seif Monetar</p>
+                  <h3 className="font-pixel text-base font-bold text-white mc-text-shadow-sm">
+                    Banca Nordului
+                  </h3>
+                  <p className="text-xs text-[#94A3B8]">
+                    {bank ? `${bank.tierName} · Tier ${bank.tier}/5` : 'Se încarcă...'}
+                  </p>
+                </div>
               </div>
-              <span className="rounded-[2px] border border-[#3FA37A]/50 bg-[#132922] px-2.5 py-1 font-mono text-xs font-bold text-[#7BD9B2] num">
+              <span className="border-2 border-[#22C55E] bg-[#0F2A1A] px-2 py-1 font-pixel text-[10px] text-[#55FF55]">
                 {bank ? `${bank.interestRatePct}% / 24h` : '—'}
               </span>
             </div>
 
-            <RpgDivider />
+            <McDivider />
 
             {bank && (
               <>
                 <div>
                   <div className="mb-1.5 flex justify-between text-xs num">
-                    <span className="font-display text-[10px] font-bold uppercase tracking-[0.14em] text-[#9EA8B8]">
-                      Sold Bancar
-                    </span>
-                    <span className="font-bold text-[#F3D58D]">
+                    <span className="font-pixel text-[10px] text-[#94A3B8]">Sold</span>
+                    <span className="font-bold text-[#FFFF55]">
                       {formatGlaci(bank.balance)} / {formatGlaci(bank.capacity)} G
                     </span>
                   </div>
-                  <div className="rpg-bar-track h-3">
+                  <div className="mc-bar-track h-3.5">
                     <div
-                      className="rpg-bar-gold h-full transition-all duration-500"
+                      className="h-full bg-[#FACC15]"
                       style={{
                         width: `${Math.min(100, Math.round((bank.balance / Math.max(1, bank.capacity)) * 100))}%`,
                       }}
@@ -963,13 +1066,13 @@ export function MarketPage({
                     value={bankAmount}
                     onChange={(e) => setBankAmount(e.target.value)}
                     placeholder="Sumă Glaci..."
-                    className="rpg-input min-w-[140px] flex-1 num"
+                    className="mc-input min-w-[130px] flex-1 num"
                   />
                   <button
                     type="button"
                     disabled={bankBusy}
                     onClick={() => handleBankAction('deposit')}
-                    className="rpg-btn-gold shrink-0 text-xs"
+                    className="mc-btn-green text-[10px]"
                   >
                     Depune
                   </button>
@@ -977,74 +1080,69 @@ export function MarketPage({
                     type="button"
                     disabled={bankBusy}
                     onClick={() => handleBankAction('withdraw')}
-                    className="rpg-btn-iron shrink-0"
+                    className="mc-btn text-[10px]"
                   >
                     Retrage
                   </button>
                 </div>
 
-                <div className="grid gap-2.5 sm:grid-cols-2">
+                <div className="grid gap-2 sm:grid-cols-2">
                   <button
                     type="button"
                     disabled={bankBusy || bank.pendingInterest <= 0}
                     onClick={() => handleBankAction('interest')}
-                    className="rpg-btn-frost py-2.5"
+                    className="mc-btn-ice py-2.5 text-[10px]"
                   >
-                    Dobândă (+{formatGlaci(bank.pendingInterest)} G)
+                    Dobândă (+{formatGlaci(bank.pendingInterest)}G)
                   </button>
                   <button
                     type="button"
                     disabled={bankBusy || bank.upgradeCost === null}
                     onClick={() => handleBankAction('upgrade')}
-                    className="rpg-btn-iron py-2.5"
+                    className="mc-btn-gold py-2.5 text-[10px]"
                   >
                     {bank.upgradeCost !== null
-                      ? `Upgrade (${formatGlaci(bank.upgradeCost)} G)`
-                      : 'Tier Maxim Atins'}
+                      ? `Upgrade (${formatGlaci(bank.upgradeCost)}G)`
+                      : 'Tier Maxim'}
                   </button>
                 </div>
-                <p className="text-[11px] text-[#9EA8B8]">
-                  Următorul ciclu de dobândă:{' '}
-                  <span className="font-mono text-[#EAE6DC]">
-                    {formatShortDate(bank.nextInterestAt)}
-                  </span>
+
+                <p className="text-[11px] text-[#94A3B8]">
+                  Următoarea dobândă:{' '}
+                  <span className="font-mono text-white">{formatShortDate(bank.nextInterestAt)}</span>
                 </p>
               </>
             )}
-          </RpgFrame>
+          </McWindow>
 
-          {/* Bursa Boreală */}
-          <RpgFrame className="space-y-4 p-5 sm:p-6">
+          <McWindow className="space-y-3.5 p-4 sm:p-5">
             <div>
-              <p className="font-display text-[10px] font-bold uppercase tracking-[0.2em] text-[#7CC6FE]/80">
-                Pactele Negustorilor
-              </p>
-              <h3 className="mt-0.5 font-display text-lg font-bold text-[#EAE6DC]">
+              <p className="font-pixel text-[9px] uppercase text-[#55FFFF]">Acțiuni Citadela</p>
+              <h3 className="font-pixel text-base font-bold text-white mc-text-shadow-sm">
                 Bursa Boreală
               </h3>
             </div>
-            <RpgDivider tone="frost" />
-
-            <div className="space-y-3.5">
+            <McDivider />
+            <div className="space-y-3">
               {stocks.map((st) => {
                 const hold = holdings.find((h) => h.symbol === st.symbol);
                 const isUp = st.change24hPct >= 0;
                 return (
-                  <div key={st.symbol} className="rpg-panel-elevated p-3.5">
+                  <div key={st.symbol} className="mc-panel-inset space-y-2 p-3">
                     <div className="flex items-center justify-between gap-2">
                       <div>
-                        <span className="rounded-[2px] border border-[#D4AF37]/40 bg-[#2A2210] px-1.5 py-0.5 font-mono text-xs font-bold text-[#F3D58D]">
+                        <span className="border border-[#FFAA00] bg-[#291E08] px-1.5 py-0.5 font-pixel text-[10px] font-bold text-[#FFFF55]">
                           {st.symbol}
                         </span>
-                        <span className="ml-2 text-xs font-medium text-[#EAE6DC]">{st.name}</span>
+                        <span className="ml-2 text-xs font-semibold text-white">{st.name}</span>
                       </div>
                       <div className="text-right num">
-                        <span className="text-sm font-bold text-[#EAE6DC]">
+                        <span className="text-xs font-bold text-white">
                           {formatGlaci(st.price)} G
                         </span>
                         <span
-                          className={`ml-2 text-xs font-semibold ${
-                            isUp ? 'text-[#62C79D]' : 'text-[#E36875]'
+                          className={`ml-2 text-[11px] font-bold ${
+                            isUp ? 'text-[#55FF55]' : 'text-[#FF5555]'
                           }`}
                         >
                           {isUp ? '+' : ''}
@@ -1053,19 +1151,16 @@ export function MarketPage({
                       </div>
                     </div>
 
-                    <div className="my-2.5">
-                      <PriceSparkline
-                        points={st.history}
-                        height={48}
-                        positive={isUp}
-                        tone={isUp ? 'gold' : 'trend'}
-                      />
-                    </div>
+                    <PriceSparkline
+                      points={st.history}
+                      height={46}
+                      positive={isUp}
+                      tone={isUp ? 'gold' : 'trend'}
+                    />
 
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <span className="text-[#9EA8B8] num">
-                        Deții: <strong className="text-[#EAE6DC]">{hold?.shares ?? 0}</strong>{' '}
-                        acțiuni
+                      <span className="text-[#94A3B8] num">
+                        Deții: <strong className="text-white">{hold?.shares ?? 0}</strong>
                       </span>
                       <div className="flex items-center gap-1.5">
                         <input
@@ -1076,13 +1171,13 @@ export function MarketPage({
                           onChange={(e) =>
                             setStockShares((prev) => ({ ...prev, [st.symbol]: e.target.value }))
                           }
-                          className="rpg-input w-20 py-1 text-xs num"
+                          className="mc-input w-20 py-1 text-xs num"
                         />
                         <button
                           type="button"
                           disabled={stockBusy === st.symbol}
                           onClick={() => handleTradeStock(st.symbol, 'buy')}
-                          className="rpg-btn-frost px-2.5 py-1 text-[10px]"
+                          className="mc-btn-green px-2.5 py-1 text-[9px]"
                         >
                           Buy
                         </button>
@@ -1090,7 +1185,7 @@ export function MarketPage({
                           type="button"
                           disabled={stockBusy === st.symbol || !hold || hold.shares <= 0}
                           onClick={() => handleTradeStock(st.symbol, 'sell')}
-                          className="rpg-btn-crimson px-2.5 py-1 text-[10px]"
+                          className="mc-btn-red px-2.5 py-1 text-[9px]"
                         >
                           Sell
                         </button>
@@ -1100,28 +1195,46 @@ export function MarketPage({
                 );
               })}
             </div>
-          </RpgFrame>
+          </McWindow>
         </div>
       )}
 
-      {/* 4. SEIFUL PERSONAL (/claim) */}
+      {/* 4. SEIFUL PERSONAL (/claim) — AUTHENTIC 9-COLUMN MINECRAFT DOUBLE CHEST */}
       {subTab === 'vault' && (
-        <RpgFrame className="space-y-5 p-5 sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-1.5">
+        <div className="grid gap-5 lg:grid-cols-12">
+          <McWindow tone="slate" className="p-4 sm:p-5 lg:col-span-8">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <McChestIcon className="h-6 w-6" />
+                <h3 className="font-pixel text-sm font-bold text-white mc-text-shadow-sm">
+                  Cufărul Citadelei (9 × {Math.ceil(chestSlotCount / 9)})
+                </h3>
+              </div>
+              <button
+                type="button"
+                disabled={claimingAll || vaultReadyCount === 0}
+                onClick={handleClaimAllVault}
+                className="mc-btn-gold px-3 py-1.5 text-[10px]"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${claimingAll ? 'animate-spin' : ''}`} />
+                Revendică Tot (/claim)
+              </button>
+            </div>
+
+            <div className="mb-4 flex flex-wrap gap-1.5">
               {(['ready', 'queued_mc', 'claimed'] as const).map((st) => (
                 <button
                   key={st}
                   type="button"
                   onClick={() => setVaultStatusFilter(st)}
-                  className={`rounded-[2px] border px-3 py-1.5 font-display text-[10px] font-bold uppercase tracking-[0.12em] transition ${
+                  className={
                     vaultStatusFilter === st
-                      ? 'border-[#D4AF37]/65 bg-[#2A2210] text-[#F3D58D]'
-                      : 'border-[#2A3447] bg-[#121826]/70 text-[#9EA8B8] hover:text-[#EAE6DC]'
-                  }`}
+                      ? 'mc-btn-ice px-2.5 py-1 text-[10px]'
+                      : 'mc-btn px-2.5 py-1 text-[10px]'
+                  }
                 >
                   {st === 'ready'
-                    ? 'Gata de Revendicat'
+                    ? `Gata (${vaultReadyCount})`
                     : st === 'queued_mc'
                       ? 'În Coadă MC'
                       : 'Revendicate'}
@@ -1129,47 +1242,102 @@ export function MarketPage({
               ))}
             </div>
 
-            <button
-              type="button"
-              disabled={claimingAll || vaultReadyCount === 0}
-              onClick={handleClaimAllVault}
-              className="rpg-btn-gold text-xs"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${claimingAll ? 'animate-spin' : ''}`} />
-              Revendică Tot în Minecraft (/claim)
-            </button>
-          </div>
+            {/* 9-column authentic Minecraft Chest Grid */}
+            <div className="mc-panel-inset overflow-x-auto bg-[#161922] p-2">
+              <div className="grid min-w-[360px] grid-cols-9 gap-1">
+                {chestSlots.map((vi, idx) => {
+                  const isSel = vi && selectedVaultItem?.id === vi.id;
+                  const rar = vi ? RARITY_CONFIG[vi.rarity] : null;
+                  return (
+                    <button
+                      key={vi ? vi.id : `empty-${idx}`}
+                      type="button"
+                      disabled={!vi}
+                      onClick={() => vi && setSelectedVaultItem(vi)}
+                      className={`mc-slot flex aspect-square items-center justify-center p-1 disabled:cursor-default ${
+                        isSel ? 'mc-slot-active z-10' : ''
+                      }`}
+                      style={
+                        vi && !isSel && rar
+                          ? {
+                              boxShadow: `inset 2px 2px 0 #080A0E, inset -2px -2px 0 #323A4D, inset 0 0 12px ${rar.slotGlow}`,
+                            }
+                          : undefined
+                      }
+                      title={vi ? `${vi.itemName} (x${vi.quantity})` : 'Slot gol'}
+                    >
+                      {vi && (
+                        <>
+                          <McItemIcon
+                            category={vi.category}
+                            itemId={vi.itemId}
+                            className="h-7 w-7 sm:h-8 sm:w-8"
+                          />
+                          <span className="mc-stack-count absolute bottom-0.5 right-1">
+                            {vi.quantity}
+                          </span>
+                        </>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </McWindow>
 
-          <RpgDivider />
-
-          <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
-            {vaultItems.map((vi) => (
-              <div
-                key={vi.id}
-                className="rpg-panel-elevated flex items-center justify-between gap-3 p-3.5"
-              >
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-semibold text-[#EAE6DC]">{vi.itemName}</span>
-                    <RarityBadge rarity={vi.rarity} />
+          {/* Purple Lore Tooltip Inspector for Selected Vault Slot */}
+          <McWindow className="h-fit p-4 lg:col-span-4">
+            <h4 className="mb-3 font-pixel text-xs font-bold uppercase text-[#FFAA00] mc-text-shadow-sm">
+              Inspector Slot
+            </h4>
+            {selectedVaultItem ? (
+              <div className="mc-tooltip p-4">
+                <div className="flex items-center gap-3">
+                  <div className="mc-slot flex h-12 w-12 items-center justify-center">
+                    <McItemIcon
+                      category={selectedVaultItem.category}
+                      itemId={selectedVaultItem.itemId}
+                      className="h-8 w-8"
+                    />
                   </div>
-                  <p className="mt-1 text-[11px] text-[#9EA8B8]">
-                    Sursă: <span className="text-[#EAE6DC]/80">{vi.source}</span> ·{' '}
-                    {formatShortDate(vi.createdAt)}
+                  <div>
+                    <p
+                      className="font-pixel text-xs font-bold"
+                      style={{ color: RARITY_CONFIG[selectedVaultItem.rarity].textHex }}
+                    >
+                      {selectedVaultItem.itemName}
+                    </p>
+                    <p className="font-pixel text-[10px] text-[#FFFF55]">
+                      Cantitate: x{selectedVaultItem.quantity}
+                    </p>
+                  </div>
+                </div>
+                <div className="my-2.5 h-[1px] bg-[#5000FF]/50" />
+                <div className="space-y-1 text-xs text-[#CBD5E1]">
+                  <p>
+                    Raritate: <RarityBadge rarity={selectedVaultItem.rarity} className="ml-1" />
+                  </p>
+                  <p>
+                    Categorie: <span className="text-white">{selectedVaultItem.category}</span>
+                  </p>
+                  <p>
+                    Sursă: <span className="text-[#55FFFF]">{selectedVaultItem.source}</span>
+                  </p>
+                  <p>
+                    Status: <span className="text-[#55FF55]">{selectedVaultItem.status}</span>
+                  </p>
+                  <p className="text-[11px] text-[#94A3B8]">
+                    Adăugat: {formatShortDate(selectedVaultItem.createdAt)}
                   </p>
                 </div>
-                <span className="shrink-0 rounded-[2px] border border-[#D4AF37]/35 bg-[#0A0E16] px-2.5 py-1 font-mono text-sm font-bold text-[#F3D58D] num">
-                  x{vi.quantity}
-                </span>
               </div>
-            ))}
-            {vaultItems.length === 0 && (
-              <p className="py-10 text-center text-sm text-[#6B7689] sm:col-span-2 lg:col-span-3">
-                Nu există relicve sau resurse în această secțiune a seifului.
+            ) : (
+              <p className="mc-panel-inset py-10 text-center text-xs text-[#64748B]">
+                Selectează un item din cufăr pentru detalii.
               </p>
             )}
-          </div>
-        </RpgFrame>
+          </McWindow>
+        </div>
       )}
     </div>
   );

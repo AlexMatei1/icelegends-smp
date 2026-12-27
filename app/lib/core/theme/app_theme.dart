@@ -1,49 +1,64 @@
-import 'dart:ui' show FontFeature;
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-/// Nordic Citadel — Forged Stone, Antique Gold & Glacial Frost Rune palette.
+/// Minecraft Deepslate & Glacial Craft UI palette.
 /// Keeps all legacy symbol names (`bgDeep`, `bgSurface`, `bgElevated`, etc.)
-/// compatible across existing screens and tests.
+/// compatible across existing screens and `widget_test.dart`.
 class IceColors {
   IceColors._();
 
-  // Deep Nordic Night Stone & Forged Basalt Slate
-  static const Color bg = Color(0xFF0B0F17);
-  static const Color bgDeep = Color(0xFF0B0F17);
-  static const Color surface = Color(0xFF121826);
-  static const Color bgSurface = Color(0xFF121826);
-  static const Color surfaceAlt = Color(0xFF1A2336);
-  static const Color bgElevated = Color(0xFF1A2336);
-  static const Color stoneAbyss = Color(0xFF070A10);
+  // Deep Bedrock, Deepslate Window & Recessed Inventory Slots
+  static const Color bg = Color(0xFF0E1118);
+  static const Color bgDeep = Color(0xFF0E1118);
+  static const Color bedrock = Color(0xFF0E1118);
 
-  // Forged Borders & Hairlines
-  static const Color borderFrost = Color(0x3D7CC6FE);
-  static const Color borderGold = Color(0x52D4AF37);
-  static const Color borderGoldSubtle = Color(0x2ED4AF37);
-  static const Color borderIron = Color(0xFF28344B);
+  static const Color surface = Color(0xFF1D212B);
+  static const Color bgSurface = Color(0xFF1D212B);
+  static const Color deepslate = Color(0xFF1D212B);
 
-  // Antique Burnished Gold
-  static const Color gold = Color(0xFFD4AF37);
-  static const Color goldLight = Color(0xFFF3D58D);
-  static const Color goldDark = Color(0xFF7A5E1A);
+  static const Color surfaceAlt = Color(0xFF252B38);
+  static const Color bgElevated = Color(0xFF252B38);
+  static const Color slotHover = Color(0xFF2A3142);
 
-  // Glacial Frost Runes & Semantic Accents
+  static const Color stoneAbyss = Color(0xFF12151D);
+  static const Color slotBg = Color(0xFF12151D);
+
+  // Authentic Minecraft Pixel Bevels & Borders
+  static const Color bevelLight = Color(0xFF394256);
+  static const Color bevelHighlight = Color(0xFF4D5872);
+  static const Color bevelDark = Color(0xFF090B10);
+  static const Color bevelShadow = Color(0xFF0F1219);
+  static const Color selectorWhite = Color(0xFFF8FAFC);
+
+  // Semantic Borders & Hairlines
+  static const Color borderFrost = Color(0xFF7CC6FE);
+  static const Color borderGold = Color(0xFFF5C451);
+  static const Color borderGoldSubtle = Color(0x66F5C451);
+  static const Color borderIron = Color(0xFF394256);
+
+  // Gold Ingot Accents
+  static const Color gold = Color(0xFFF5C451);
+  static const Color goldLight = Color(0xFFFFE08A);
+  static const Color goldDark = Color(0xFF8A6418);
+
+  // Glacial Ice, Minecraft XP Green, Crimson Heart & Mythic Enchant
   static const Color iceCyan = Color(0xFF7CC6FE);
   static const Color auroraCyan = Color(0xFF5FAEE8);
   static const Color frost = Color(0xFF7CC6FE);
-  static const Color auroraViolet = Color(0xFF9B6BCE);
+  static const Color auroraViolet = Color(0xFFA78BFA);
 
-  static const Color emberWarn = Color(0xFFD99B38);
-  static const Color mint = Color(0xFF3FA37A);
-  static const Color crimson = Color(0xFFC83E4D);
-  static const Color mythic = Color(0xFFD977E6);
+  static const Color emberWarn = Color(0xFFF59E0B);
+  static const Color mint = Color(0xFF4ADE80);
+  static const Color xpGreen = Color(0xFF4ADE80);
+  static const Color xpGreenDark = Color(0xFF1F6E3C);
+  static const Color crimson = Color(0xFFE05263);
+  static const Color mythic = Color(0xFFC084FC);
 
-  // Warm Parchment & Weathered Slate Typography
-  static const Color textPrimary = Color(0xFFF0EDE4);
-  static const Color textSecondary = Color(0xFFC8C2B4);
-  static const Color textMuted = Color(0xFF8C94A6);
+  // Crisp High-Contrast UI Typography
+  static const Color textPrimary = Color(0xFFF3F4F6);
+  static const Color textSecondary = Color(0xFFC6CBD6);
+  static const Color textMuted = Color(0xFF8B95A8);
 }
 
 Color rarityColor(String rarity) {
@@ -169,12 +184,13 @@ String formatDurationShort(int totalSeconds) {
   return '${seconds}s';
 }
 
-/// Tabular monospace style for RPG counters, currency, timers & logs.
+/// Tabular monospace style for RPG counters, currency, timers & RCON logs.
 TextStyle monoStyle({
   double fontSize = 13,
   FontWeight fontWeight = FontWeight.w600,
   Color color = IceColors.textPrimary,
   double? letterSpacing,
+  List<Shadow>? shadows,
 }) {
   return GoogleFonts.jetBrainsMono(
     fontSize: fontSize,
@@ -182,32 +198,61 @@ TextStyle monoStyle({
     color: color,
     letterSpacing: letterSpacing,
     fontFeatures: const [FontFeature.tabularFigures()],
+    shadows: shadows,
   );
 }
 
-/// Carved medieval serif heading style (`Cinzel`).
-TextStyle headingStyle({
-  double fontSize = 20,
+/// Carved pixel Minecraft header style (`Silkscreen`) for titles, slot digits,
+/// XP level overlays, and map banners.
+TextStyle pixelStyle({
+  double fontSize = 14,
   FontWeight fontWeight = FontWeight.w700,
   Color color = IceColors.textPrimary,
-  double letterSpacing = 0.7,
+  double letterSpacing = 0.4,
+  double? height,
+  List<Shadow>? shadows,
 }) {
-  return GoogleFonts.cinzel(
+  return GoogleFonts.silkscreen(
     fontSize: fontSize,
     fontWeight: fontWeight,
     color: color,
     letterSpacing: letterSpacing,
+    height: height,
+    shadows: shadows,
   );
 }
 
-/// Clean modern body text style (`Plus Jakarta Sans`).
+/// Compatibility alias for section & card headings using carved `Silkscreen`.
+TextStyle headingStyle({
+  double fontSize = 16,
+  FontWeight fontWeight = FontWeight.w700,
+  Color color = IceColors.textPrimary,
+  double letterSpacing = 0.5,
+  List<Shadow>? shadows,
+}) {
+  return GoogleFonts.silkscreen(
+    fontSize: fontSize,
+    fontWeight: fontWeight,
+    color: color,
+    letterSpacing: letterSpacing,
+    shadows: shadows ??
+        const [
+          Shadow(
+            color: IceColors.bevelDark,
+            offset: Offset(1.5, 1.5),
+          ),
+        ],
+  );
+}
+
+/// Clean geometric body text style (`Space Grotesk`).
 TextStyle bodyStyle({
   double fontSize = 13,
   FontWeight fontWeight = FontWeight.w400,
   Color color = IceColors.textSecondary,
   double? height,
 }) {
-  return GoogleFonts.plusJakartaSans(
+  return GoogleFonts.spaceGrotesk(
     fontSize: fontSize,
     fontWeight: fontWeight,
     color: color,
@@ -216,49 +261,49 @@ TextStyle bodyStyle({
 }
 
 ThemeData buildIceAuroraTheme() {
-  final baseText = GoogleFonts.plusJakartaSansTextTheme(
+  final baseText = GoogleFonts.spaceGroteskTextTheme(
     ThemeData.dark().textTheme,
   );
 
   return ThemeData(
     useMaterial3: true,
     brightness: Brightness.dark,
-    scaffoldBackgroundColor: IceColors.bg,
-    canvasColor: IceColors.surface,
-    cardColor: IceColors.surface,
-    dividerColor: IceColors.borderGoldSubtle,
+    scaffoldBackgroundColor: IceColors.bedrock,
+    canvasColor: IceColors.deepslate,
+    cardColor: IceColors.deepslate,
+    dividerColor: IceColors.bevelLight,
     colorScheme: const ColorScheme.dark(
       primary: IceColors.gold,
       secondary: IceColors.iceCyan,
-      tertiary: IceColors.mint,
-      surface: IceColors.surface,
+      tertiary: IceColors.xpGreen,
+      surface: IceColors.deepslate,
       error: IceColors.crimson,
-      onPrimary: IceColors.bg,
-      onSecondary: IceColors.bg,
+      onPrimary: IceColors.bevelDark,
+      onSecondary: IceColors.bevelDark,
       onSurface: IceColors.textPrimary,
       onError: IceColors.textPrimary,
     ),
     textTheme: baseText.copyWith(
       displayLarge: headingStyle(
-        fontSize: 30,
-        fontWeight: FontWeight.w800,
+        fontSize: 24,
+        fontWeight: FontWeight.w700,
         color: IceColors.goldLight,
-        letterSpacing: 1.4,
+        letterSpacing: 1.0,
       ),
       headlineMedium: headingStyle(
-        fontSize: 22,
-        fontWeight: FontWeight.w700,
-        letterSpacing: 0.9,
-      ),
-      titleLarge: headingStyle(
         fontSize: 18,
         fontWeight: FontWeight.w700,
-        letterSpacing: 0.8,
+        letterSpacing: 0.7,
+      ),
+      titleLarge: headingStyle(
+        fontSize: 15,
+        fontWeight: FontWeight.w700,
+        letterSpacing: 0.6,
       ),
       titleMedium: headingStyle(
-        fontSize: 15,
+        fontSize: 13,
         fontWeight: FontWeight.w600,
-        letterSpacing: 0.5,
+        letterSpacing: 0.4,
       ),
       bodyLarge: bodyStyle(fontSize: 15, color: IceColors.textPrimary),
       bodyMedium: bodyStyle(fontSize: 13, color: IceColors.textSecondary),
@@ -267,35 +312,42 @@ ThemeData buildIceAuroraTheme() {
     cupertinoOverrideTheme: const CupertinoThemeData(
       brightness: Brightness.dark,
       primaryColor: IceColors.gold,
-      scaffoldBackgroundColor: IceColors.bg,
-      barBackgroundColor: Color(0xF0121826),
+      scaffoldBackgroundColor: IceColors.bedrock,
+      barBackgroundColor: IceColors.deepslate,
       textTheme: CupertinoTextThemeData(
         primaryColor: IceColors.gold,
       ),
     ),
     appBarTheme: AppBarTheme(
-      backgroundColor: IceColors.bg.withValues(alpha: 0.94),
+      backgroundColor: IceColors.deepslate,
       elevation: 0,
       centerTitle: false,
-      titleTextStyle: headingStyle(fontSize: 19, color: IceColors.goldLight),
+      titleTextStyle: headingStyle(fontSize: 15, color: IceColors.goldLight),
       iconTheme: const IconThemeData(color: IceColors.gold),
+    ),
+    dialogTheme: const DialogThemeData(
+      backgroundColor: IceColors.deepslate,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.zero,
+        side: BorderSide(color: IceColors.bevelLight, width: 2),
+      ),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: IceColors.stoneAbyss,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      hintStyle: bodyStyle(color: IceColors.textMuted, fontSize: 14),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(6),
-        borderSide: const BorderSide(color: IceColors.borderIron),
+      fillColor: IceColors.slotBg,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+      hintStyle: bodyStyle(color: IceColors.textMuted, fontSize: 13),
+      border: const OutlineInputBorder(
+        borderRadius: BorderRadius.zero,
+        borderSide: BorderSide(color: IceColors.bevelLight, width: 2),
       ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(6),
-        borderSide: const BorderSide(color: IceColors.borderIron),
+      enabledBorder: const OutlineInputBorder(
+        borderRadius: BorderRadius.zero,
+        borderSide: BorderSide(color: IceColors.bevelDark, width: 2),
       ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(6),
-        borderSide: const BorderSide(color: IceColors.gold, width: 1.3),
+      focusedBorder: const OutlineInputBorder(
+        borderRadius: BorderRadius.zero,
+        borderSide: BorderSide(color: IceColors.iceCyan, width: 2),
       ),
     ),
   );

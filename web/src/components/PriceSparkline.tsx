@@ -1,4 +1,3 @@
-import { useId } from 'react';
 import type { PricePoint } from '../types';
 import { formatGlaci } from '../lib/api';
 
@@ -19,15 +18,13 @@ export function PriceSparkline({
   positive,
   tone = 'trend',
 }: PriceSparklineProps) {
-  const gradId = useId();
-
   if (points.length === 0) {
     return (
       <div
-        className="rpg-panel-recessed flex items-center justify-center text-xs text-[#6B7689]"
+        className="mc-slot flex items-center justify-center font-pixel text-[10px] text-[#64748B]"
         style={{ height }}
       >
-        Fără istoric de preț înregistrat
+        Fără date preț
       </div>
     );
   }
@@ -42,16 +39,15 @@ export function PriceSparkline({
   const isUp = positive ?? last >= first;
   const stroke =
     tone === 'gold'
-      ? '#D4AF37'
+      ? '#FFAA00'
       : tone === 'frost'
-        ? '#7CC6FE'
+        ? '#55FFFF'
         : isUp
-          ? '#D4AF37'
-          : '#C83E4D';
-  const dotFill = tone === 'frost' ? '#CBE8FF' : isUp ? '#F3D58D' : '#E36875';
+          ? '#55FF55'
+          : '#FF5555';
 
-  const padX = 6;
-  const padY = 9;
+  const padX = 8;
+  const padY = 10;
   const innerW = width - padX * 2;
   const innerH = height - padY * 2;
 
@@ -62,71 +58,81 @@ export function PriceSparkline({
     return { x, y };
   });
 
+  // Crisp Minecraft stepped/angular pixel line path
   const linePath = coords
-    .map((pt, i) => `${i === 0 ? 'M' : 'L'}${pt.x.toFixed(1)},${pt.y.toFixed(1)}`)
+    .map((pt, i) => `${i === 0 ? 'M' : 'L'}${Math.round(pt.x)},${Math.round(pt.y)}`)
     .join(' ');
 
-  const areaPath = `${linePath} L${coords[coords.length - 1].x.toFixed(1)},${(height - padY).toFixed(1)} L${coords[0].x.toFixed(1)},${(height - padY).toFixed(1)} Z`;
-
+  const areaPath = `${linePath} L${Math.round(coords[coords.length - 1].x)},${height - padY} L${Math.round(coords[0].x)},${height - padY} Z`;
   const lastPt = coords[coords.length - 1];
 
   return (
     <div className="w-full">
-      <div className="rpg-panel-recessed px-1.5 py-1">
+      <div className="mc-slot p-1.5 bg-[#0A0C12]">
         <svg
           viewBox={`0 0 ${width} ${height}`}
-          className="w-full overflow-visible"
+          className="w-full"
           style={{ height }}
+          shapeRendering="crispEdges"
           role="img"
           aria-label="Grafic evoluție preț"
         >
-          <defs>
-            <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={stroke} stopOpacity="0.24" />
-              <stop offset="100%" stopColor={stroke} stopOpacity="0.01" />
-            </linearGradient>
-          </defs>
-
-          {/* Subtle parchment-ledger horizontal gridlines */}
-          {[0, 0.5, 1].map((frac) => {
-            const y = padY + innerH * frac;
+          {/* Crisp pixel gridlines */}
+          {[0, 0.25, 0.5, 0.75, 1].map((frac) => {
+            const y = Math.round(padY + innerH * frac);
             return (
               <line
-                key={frac}
+                key={`h-${frac}`}
                 x1={padX}
                 y1={y}
                 x2={width - padX}
                 y2={y}
-                stroke="rgba(212, 175, 55, 0.12)"
-                strokeDasharray={frac === 1 ? undefined : '2 4'}
+                stroke="#1E2638"
+                strokeWidth="1"
+              />
+            );
+          })}
+          {[0.25, 0.5, 0.75].map((frac) => {
+            const x = Math.round(padX + innerW * frac);
+            return (
+              <line
+                key={`v-${frac}`}
+                x1={x}
+                y1={padY}
+                x2={x}
+                y2={height - padY}
+                stroke="#192030"
+                strokeWidth="1"
               />
             );
           })}
 
-          <path d={areaPath} fill={`url(#${gradId})`} />
-          <path
-            d={linePath}
-            fill="none"
-            stroke={stroke}
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
+          <path d={areaPath} fill={stroke} fillOpacity="0.16" />
+          <path d={linePath} fill="none" stroke={stroke} strokeWidth="2.5" strokeLinejoin="miter" />
+          {/* Pixel square endpoint */}
+          <rect
+            x={Math.round(lastPt.x) - 3}
+            y={Math.round(lastPt.y) - 3}
+            width="6"
+            height="6"
+            fill="#090B10"
           />
-          {/* Engraved diamond marker */}
-          <path
-            d={`M${lastPt.x} ${lastPt.y - 4.4} L${lastPt.x + 4.4} ${lastPt.y} L${lastPt.x} ${lastPt.y + 4.4} L${lastPt.x - 4.4} ${lastPt.y} Z`}
-            fill="#0B0F17"
-            stroke={stroke}
-            strokeWidth="1.5"
+          <rect
+            x={Math.round(lastPt.x) - 2}
+            y={Math.round(lastPt.y) - 2}
+            width="4"
+            height="4"
+            fill={stroke}
           />
-          <circle cx={lastPt.x} cy={lastPt.y} r="1.4" fill={dotFill} />
         </svg>
       </div>
 
       {showLabels && (
-        <div className="mt-1.5 flex items-center justify-between text-[11px] text-[#9EA8B8] num">
+        <div className="mt-1.5 flex items-center justify-between text-[11px] text-[#94A3B8] num">
           <span>Min: {formatGlaci(minVal)} G</span>
-          <span className="text-[#F3D58D]">Ultim: {formatGlaci(last)} G</span>
+          <span style={{ color: stroke }} className="font-bold">
+            Ultim: {formatGlaci(last)} G
+          </span>
           <span>Max: {formatGlaci(maxVal)} G</span>
         </div>
       )}

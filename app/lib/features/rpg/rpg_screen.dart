@@ -7,7 +7,14 @@ import '../../core/theme/app_theme.dart';
 import '../../shared/widgets/ice_widgets.dart';
 
 class RpgScreen extends ConsumerStatefulWidget {
-  const RpgScreen({super.key});
+  final int? requestedSegment;
+  final int segmentRequestSeq;
+
+  const RpgScreen({
+    super.key,
+    this.requestedSegment,
+    this.segmentRequestSeq = 0,
+  });
 
   @override
   ConsumerState<RpgScreen> createState() => _RpgScreenState();
@@ -26,7 +33,23 @@ class _RpgScreenState extends ConsumerState<RpgScreen> {
   @override
   void initState() {
     super.initState();
+    if (widget.requestedSegment != null) {
+      _segment = widget.requestedSegment!.clamp(0, 3);
+    }
     _loadCurrentTab();
+  }
+
+  @override
+  void didUpdateWidget(covariant RpgScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.segmentRequestSeq != oldWidget.segmentRequestSeq &&
+        widget.requestedSegment != null) {
+      final target = widget.requestedSegment!.clamp(0, 3);
+      if (target != _segment) {
+        setState(() => _segment = target);
+      }
+      _loadCurrentTab();
+    }
   }
 
   Future<void> _loadCurrentTab() async {
@@ -218,7 +241,7 @@ class _RpgScreenState extends ConsumerState<RpgScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final bottomPad = MediaQuery.of(context).padding.bottom + 88;
+    final bottomPad = MediaQuery.of(context).padding.bottom + 108;
 
     return IceBackground(
       child: SafeArea(
@@ -226,17 +249,16 @@ class _RpgScreenState extends ConsumerState<RpgScreen> {
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    'PROGRES RPG',
+                    'FORJA & PROGRES RPG',
                     style: headingStyle(
-                      fontSize: 18.5,
-                      fontWeight: FontWeight.w800,
+                      fontSize: 15.5,
                       color: IceColors.goldLight,
-                      letterSpacing: 1.1,
+                      letterSpacing: 0.6,
                     ),
                   ),
                   Text(
@@ -252,6 +274,7 @@ class _RpgScreenState extends ConsumerState<RpgScreen> {
                       'Calendar',
                     ],
                     selectedIndex: _segment,
+                    activeAccent: const Color(0xFFF97316),
                     onChanged: (val) {
                       if (val == _segment) return;
                       setState(() => _segment = val);
@@ -269,7 +292,7 @@ class _RpgScreenState extends ConsumerState<RpgScreen> {
                 slivers: [
                   CupertinoSliverRefreshControl(onRefresh: _loadCurrentTab),
                   SliverPadding(
-                    padding: EdgeInsets.fromLTRB(16, 4, 16, bottomPad),
+                    padding: EdgeInsets.fromLTRB(14, 4, 14, bottomPad),
                     sliver: _buildSliver(),
                   ),
                 ],
@@ -335,29 +358,44 @@ class _RpgScreenState extends ConsumerState<RpgScreen> {
           final lowFuel = fuelSec < 1800;
 
           return IceCard(
-            margin: const EdgeInsets.only(bottom: 12),
-            borderColor: IceColors.borderGold,
+            margin: const EdgeInsets.only(bottom: 10),
+            borderColor: lowFuel ? IceColors.crimson : IceColors.gold,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
+                    McSlot(
+                      size: 46,
+                      slotNumber: '${ext['slotIndex']}',
+                      stackCount: '$stored',
+                      stackColor: IceColors.xpGreen,
+                      accentColor: lowFuel ? IceColors.crimson : IceColors.iceCyan,
+                      showRarityBar: true,
+                      padding: EdgeInsets.zero,
+                      child: Icon(
+                        mcItemIcon(null, ext['itemName']?.toString()),
+                        color: IceColors.iceCyan,
+                        size: 20,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Slot #${ext['slotIndex']} • ${ext['name']}',
+                            '${ext['name']}',
                             style: headingStyle(
-                              fontSize: 14,
+                              fontSize: 12,
                               color: IceColors.goldLight,
                             ),
                           ),
-                          const SizedBox(height: 1),
+                          const SizedBox(height: 2),
                           Text(
                             '${ext['itemName']} • $rate/oră',
                             style: bodyStyle(
-                              color: IceColors.frost,
+                              color: IceColors.iceCyan,
                               fontSize: 11.5,
                             ),
                           ),
@@ -366,19 +404,16 @@ class _RpgScreenState extends ConsumerState<RpgScreen> {
                     ),
                     Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
+                        horizontal: 7,
                         vertical: 4,
                       ),
-                      decoration: BoxDecoration(
-                        color: IceColors.stoneAbyss,
-                        borderRadius: BorderRadius.circular(3),
-                        border: Border.all(
-                          color: IceColors.frost.withValues(alpha: 0.5),
-                        ),
-                      ),
+                      decoration: mcFieldDecoration(accent: IceColors.iceCyan),
                       child: Text(
                         'LVL $level/10',
-                        style: monoStyle(fontSize: 10.5, color: IceColors.frost),
+                        style: monoStyle(
+                          fontSize: 10,
+                          color: IceColors.iceCyan,
+                        ),
                       ),
                     ),
                   ],
@@ -389,23 +424,23 @@ class _RpgScreenState extends ConsumerState<RpgScreen> {
                   children: [
                     Text(
                       'STOCARE',
-                      style: headingStyle(
+                      style: pixelStyle(
                         color: IceColors.textMuted,
-                        fontSize: 9.5,
-                        letterSpacing: 0.8,
+                        fontSize: 7.5,
+                        letterSpacing: 0.4,
                       ),
                     ),
                     Text(
                       '$stored / $maxStorage',
-                      style: monoStyle(fontSize: 11, color: IceColors.mint),
+                      style: monoStyle(fontSize: 11, color: IceColors.xpGreen),
                     ),
                   ],
                 ),
-                const SizedBox(height: 5),
+                const SizedBox(height: 4),
                 RpgProgressBar(
                   value: storageRatio,
-                  color: IceColors.mint,
-                  height: 7,
+                  color: IceColors.xpGreen,
+                  height: 8,
                 ),
                 const SizedBox(height: 9),
                 Row(
@@ -413,10 +448,10 @@ class _RpgScreenState extends ConsumerState<RpgScreen> {
                   children: [
                     Text(
                       'COMBUSTIBIL',
-                      style: headingStyle(
+                      style: pixelStyle(
                         color: IceColors.textMuted,
-                        fontSize: 9.5,
-                        letterSpacing: 0.8,
+                        fontSize: 7.5,
+                        letterSpacing: 0.4,
                       ),
                     ),
                     Text(
@@ -428,20 +463,20 @@ class _RpgScreenState extends ConsumerState<RpgScreen> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 5),
+                const SizedBox(height: 4),
                 RpgProgressBar(
                   value: fuelRatio,
                   color: lowFuel ? IceColors.crimson : IceColors.gold,
-                  height: 7,
+                  height: 8,
                 ),
                 const SizedBox(height: 12),
                 Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
+                  spacing: 6,
+                  runSpacing: 6,
                   children: [
                     _miniBtn(
                       label: 'Colectează',
-                      color: IceColors.mint,
+                      color: IceColors.xpGreen,
                       enabled: stored > 0 && _busyKey == null,
                       onTap: () => _extractorAction(ext, 'collect'),
                     ),
@@ -456,14 +491,14 @@ class _RpgScreenState extends ConsumerState<RpgScreen> {
                       ),
                     ),
                     _miniBtn(
-                      label: 'Combustibil (${formatCompactGlaci(fuelCost)} G)',
-                      color: IceColors.frost,
+                      label: 'Combustibil ${formatCompactGlaci(fuelCost)}',
+                      color: IceColors.iceCyan,
                       enabled: _busyKey == null,
                       onTap: () => _extractorAction(ext, 'refuel'),
                     ),
                     if (upgradeCost != null)
                       _miniBtn(
-                        label: 'Upgrade (${formatCompactGlaci(upgradeCost)} G)',
+                        label: 'Upgrade ${formatCompactGlaci(upgradeCost)}',
                         color: IceColors.mythic,
                         enabled: _busyKey == null,
                         onTap: () => _extractorAction(ext, 'upgrade'),
@@ -508,48 +543,40 @@ class _RpgScreenState extends ConsumerState<RpgScreen> {
               .toList();
 
           return IceCard(
-            margin: const EdgeInsets.only(bottom: 12),
+            margin: const EdgeInsets.only(bottom: 10),
             borderColor: activeRun != null
-                ? IceColors.mint.withValues(alpha: 0.62)
-                : IceColors.borderGold,
+                ? IceColors.xpGreen
+                : IceColors.auroraViolet,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: IceColors.stoneAbyss,
-                        borderRadius: BorderRadius.circular(3),
-                        border: Border.all(
-                          color: IceColors.auroraViolet.withValues(alpha: 0.65),
-                        ),
-                      ),
+                    McSlot(
+                      size: 40,
+                      accentColor: IceColors.auroraViolet,
+                      padding: EdgeInsets.zero,
                       child: Text(
                         tier,
-                        style: monoStyle(
-                          fontSize: 10.5,
+                        style: pixelStyle(
+                          fontSize: 9,
                           color: IceColors.auroraViolet,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 10),
                     Expanded(
                       child: Text(
                         h['name']?.toString() ?? '',
                         style: headingStyle(
-                          fontSize: 14.5,
+                          fontSize: 12,
                           color: IceColors.goldLight,
                         ),
                       ),
                     ),
                     Text(
                       'LVL $recLvl+',
-                      style: monoStyle(fontSize: 11.5, color: IceColors.frost),
+                      style: monoStyle(fontSize: 11, color: IceColors.iceCyan),
                     ),
                   ],
                 ),
@@ -595,25 +622,22 @@ class _RpgScreenState extends ConsumerState<RpgScreen> {
                       vertical: 8,
                     ),
                     decoration: BoxDecoration(
-                      color: IceColors.mint.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(4),
-                      border: Border.all(
-                        color: IceColors.mint.withValues(alpha: 0.55),
-                      ),
+                      color: IceColors.xpGreen.withValues(alpha: 0.14),
+                      border: Border.all(color: IceColors.xpGreen, width: 1.5),
                     ),
                     child: Row(
                       children: [
                         const Icon(
                           CupertinoIcons.timer,
                           size: 16,
-                          color: IceColors.mint,
+                          color: IceColors.xpGreen,
                         ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
                             'Vânătoare în desfășurare (${activeRun['outcome']})',
                             style: bodyStyle(
-                              color: IceColors.mint,
+                              color: IceColors.xpGreen,
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
                             ),
@@ -626,9 +650,9 @@ class _RpgScreenState extends ConsumerState<RpgScreen> {
                   SizedBox(
                     width: double.infinity,
                     child: RpgGoldButton(
-                      label: 'Pornește Vânătoarea (${formatGlaci(cost)} G)',
+                      label: 'Pornește (${formatGlaci(cost)} G)',
                       compact: true,
-                      height: 42,
+                      height: 40,
                       onPressed:
                           _busyKey == null ? () => _startHunt(h) : null,
                     ),
@@ -663,7 +687,7 @@ class _RpgScreenState extends ConsumerState<RpgScreen> {
     return SliverList(
       delegate: SliverChildListDelegate([
         IceCard(
-          borderColor: IceColors.gold.withValues(alpha: 0.58),
+          borderColor: IceColors.gold,
           elevated: true,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -671,7 +695,7 @@ class _RpgScreenState extends ConsumerState<RpgScreen> {
               Text(
                 'CONSILIUL DE GHEAȚĂ • ${data['cycleId'] ?? ''}',
                 style: headingStyle(
-                  fontSize: 14.5,
+                  fontSize: 12,
                   color: IceColors.goldLight,
                 ),
               ),
@@ -686,22 +710,34 @@ class _RpgScreenState extends ConsumerState<RpgScreen> {
             ],
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
         ...candidates.map((c) {
           final votedByMe = c['votedByMe'] == true;
           final votePct = (c['votePct'] as num?)?.toDouble() ?? 0.0;
           final votes = (c['votes'] as num?)?.toInt() ?? 0;
 
           return IceCard(
-            margin: const EdgeInsets.only(bottom: 10),
-            borderColor: votedByMe
-                ? IceColors.mint.withValues(alpha: 0.62)
-                : IceColors.borderGoldSubtle,
+            margin: const EdgeInsets.only(bottom: 9),
+            borderColor:
+                votedByMe ? IceColors.xpGreen : IceColors.bevelLight,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
+                    McSlot(
+                      size: 38,
+                      accentColor: votedByMe ? IceColors.xpGreen : IceColors.gold,
+                      padding: EdgeInsets.zero,
+                      child: Icon(
+                        votedByMe
+                            ? CupertinoIcons.checkmark_seal_fill
+                            : Icons.how_to_vote_rounded,
+                        color: votedByMe ? IceColors.xpGreen : IceColors.gold,
+                        size: 18,
+                      ),
+                    ),
+                    const SizedBox(width: 9),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -709,7 +745,7 @@ class _RpgScreenState extends ConsumerState<RpgScreen> {
                           Text(
                             '${c['name']} — ${c['title']}',
                             style: headingStyle(
-                              fontSize: 13.5,
+                              fontSize: 11,
                               color: IceColors.textPrimary,
                             ),
                           ),
@@ -717,7 +753,7 @@ class _RpgScreenState extends ConsumerState<RpgScreen> {
                           Text(
                             c['perkTitle']?.toString() ?? '',
                             style: bodyStyle(
-                              color: IceColors.frost,
+                              color: IceColors.iceCyan,
                               fontSize: 11.5,
                               fontWeight: FontWeight.w600,
                             ),
@@ -725,9 +761,9 @@ class _RpgScreenState extends ConsumerState<RpgScreen> {
                         ],
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 6),
                     votedByMe
-                        ? RpgGoldButton.emerald(
+                        ? const RpgGoldButton.emerald(
                             label: 'Votat',
                             compact: true,
                             height: 34,
@@ -751,26 +787,25 @@ class _RpgScreenState extends ConsumerState<RpgScreen> {
                     fontSize: 12,
                   ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 9),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
                       '$votes voturi',
-                      style: monoStyle(fontSize: 11, color: IceColors.textMuted),
+                      style: monoStyle(fontSize: 10.5, color: IceColors.textMuted),
                     ),
                     Text(
                       '${votePct.toStringAsFixed(1)}%',
-                      style: monoStyle(fontSize: 11, color: IceColors.goldLight),
+                      style: monoStyle(fontSize: 10.5, color: IceColors.goldLight),
                     ),
                   ],
                 ),
-                const SizedBox(height: 5),
+                const SizedBox(height: 4),
                 RpgProgressBar(
                   value: (votePct / 100).clamp(0.0, 1.0),
-                  color: votedByMe ? IceColors.mint : IceColors.gold,
-                  endColor: votedByMe ? IceColors.mint : IceColors.frost,
-                  height: 7,
+                  color: votedByMe ? IceColors.xpGreen : IceColors.gold,
+                  height: 8,
                 ),
               ],
             ),
@@ -803,9 +838,7 @@ class _RpgScreenState extends ConsumerState<RpgScreen> {
 
           return IceCard(
             margin: const EdgeInsets.only(bottom: 10),
-            borderColor: isLive
-                ? IceColors.crimson.withValues(alpha: 0.62)
-                : IceColors.borderGoldSubtle,
+            borderColor: isLive ? IceColors.crimson : IceColors.bevelLight,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -813,16 +846,11 @@ class _RpgScreenState extends ConsumerState<RpgScreen> {
                   children: [
                     Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
+                        horizontal: 7,
                         vertical: 3,
                       ),
-                      decoration: BoxDecoration(
-                        color: IceColors.stoneAbyss,
-                        borderRadius: BorderRadius.circular(3),
-                        border: Border.all(
-                          color: (isLive ? IceColors.crimson : IceColors.frost)
-                              .withValues(alpha: 0.65),
-                        ),
+                      decoration: mcFieldDecoration(
+                        accent: isLive ? IceColors.crimson : IceColors.iceCyan,
                       ),
                       child: Text(
                         isLive
@@ -830,7 +858,7 @@ class _RpgScreenState extends ConsumerState<RpgScreen> {
                             : '${status.toUpperCase()} • ${mult}x',
                         style: monoStyle(
                           fontSize: 9.5,
-                          color: isLive ? IceColors.crimson : IceColors.frost,
+                          color: isLive ? IceColors.crimson : IceColors.iceCyan,
                         ),
                       ),
                     ),
@@ -839,7 +867,7 @@ class _RpgScreenState extends ConsumerState<RpgScreen> {
                       child: Text(
                         ev['title']?.toString() ?? '',
                         style: headingStyle(
-                          fontSize: 14,
+                          fontSize: 11.5,
                           color: IceColors.goldLight,
                         ),
                       ),
@@ -860,7 +888,7 @@ class _RpgScreenState extends ConsumerState<RpgScreen> {
                   children: [
                     Text(
                       'RSVP: ${ev['rsvpCount'] ?? 0}',
-                      style: monoStyle(fontSize: 11, color: IceColors.frost),
+                      style: monoStyle(fontSize: 11, color: IceColors.iceCyan),
                     ),
                     rsvped
                         ? RpgGoldButton.emerald(
@@ -890,6 +918,7 @@ class _RpgScreenState extends ConsumerState<RpgScreen> {
     );
   }
 
+  /// Sharp Minecraft beveled micro-action button for Extractor actions.
   Widget _miniBtn({
     required String label,
     required Color color,
@@ -901,32 +930,23 @@ class _RpgScreenState extends ConsumerState<RpgScreen> {
       child: Opacity(
         opacity: enabled ? 1.0 : 0.42,
         child: Container(
-          padding: const EdgeInsets.fromLTRB(0.9, 0.9, 0.9, 1.8),
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
           decoration: BoxDecoration(
-            color: color.withValues(alpha: 0.72),
-            borderRadius: BorderRadius.circular(4),
-          ),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(3),
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Color.lerp(IceColors.surfaceAlt, color, 0.24)!,
-                  Color.lerp(IceColors.surface, color, 0.10)!,
-                ],
-              ),
+            color: IceColors.slotBg,
+            border: Border(
+              top: BorderSide(color: color, width: 2),
+              left: BorderSide(color: color, width: 2),
+              right: const BorderSide(color: IceColors.bevelDark, width: 2),
+              bottom: const BorderSide(color: IceColors.bevelDark, width: 2.5),
             ),
-            child: Text(
-              label.toUpperCase(),
-              style: headingStyle(
-                color: color,
-                fontSize: 9.5,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 0.55,
-              ),
+          ),
+          child: Text(
+            label.toUpperCase(),
+            style: pixelStyle(
+              color: color,
+              fontSize: 7.5,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.25,
             ),
           ),
         ),

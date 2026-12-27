@@ -20,7 +20,7 @@ Future<void> main() async {
     const SystemUiOverlayStyle(
       statusBarBrightness: Brightness.dark,
       statusBarIconBrightness: Brightness.light,
-      systemNavigationBarColor: IceColors.bg,
+      systemNavigationBarColor: IceColors.bedrock,
       systemNavigationBarIconBrightness: Brightness.light,
     ),
   );
@@ -63,34 +63,53 @@ class _IceSplashScreen extends StatelessWidget {
       body: IceBackground(
         child: Center(
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 48),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const RpgCrest(size: 86),
-                const SizedBox(height: 18),
-                Text(
-                  'ICELEGENDS',
-                  style: headingStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.w800,
-                    color: IceColors.goldLight,
-                    letterSpacing: 3.2,
+            padding: const EdgeInsets.symmetric(horizontal: 36),
+            child: IceCard(
+              borderColor: IceColors.iceCyan,
+              elevated: true,
+              padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 28),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const McSlot(
+                    size: 76,
+                    accentColor: IceColors.iceCyan,
+                    showRarityBar: true,
+                    padding: EdgeInsets.all(8),
+                    child: RpgCrest(size: 56),
                   ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'SMP RPG • CITADELA v4',
-                  style: headingStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w600,
-                    color: IceColors.frost,
-                    letterSpacing: 2.2,
+                  const SizedBox(height: 16),
+                  Text(
+                    'ICELEGENDS',
+                    style: headingStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                      color: IceColors.goldLight,
+                      letterSpacing: 1.6,
+                    ),
                   ),
-                ),
-                const RpgDivider(verticalPadding: 14),
-                const CupertinoActivityIndicator(color: IceColors.gold),
-              ],
+                  const SizedBox(height: 4),
+                  Text(
+                    'SMP RPG • CITADELA v4',
+                    style: pixelStyle(
+                      fontSize: 9,
+                      color: IceColors.iceCyan,
+                      letterSpacing: 0.9,
+                    ),
+                  ),
+                  const RpgDivider(verticalPadding: 14),
+                  const CupertinoActivityIndicator(color: IceColors.xpGreen),
+                  const SizedBox(height: 8),
+                  Text(
+                    'SE ÎNCARCĂ LUMEA...',
+                    style: pixelStyle(
+                      fontSize: 8,
+                      color: IceColors.textMuted,
+                      letterSpacing: 0.5,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

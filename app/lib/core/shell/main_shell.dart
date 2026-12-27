@@ -1,20 +1,29 @@
-import 'dart:math' as math;
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../features/admin/admin_screen.dart';
 import '../../features/community/community_screen.dart';
 import '../../features/hud/hud_screen.dart';
+import '../../features/map/citadel_map_screen.dart';
 import '../../features/market/market_screen.dart';
 import '../../features/rpg/rpg_screen.dart';
+import '../../shared/widgets/ice_widgets.dart';
 import '../auth/auth_provider.dart';
 import '../theme/app_theme.dart';
 
-class _NavTabDef {
+class _HotbarTabDef {
+  final String slotNum;
   final IconData icon;
   final String label;
+  final Color accent;
 
-  const _NavTabDef({required this.icon, required this.label});
+  const _HotbarTabDef({
+    required this.slotNum,
+    required this.icon,
+    required this.label,
+    required this.accent,
+  });
 }
 
 class MainShell extends ConsumerStatefulWidget {
@@ -26,6 +35,27 @@ class MainShell extends ConsumerStatefulWidget {
 
 class _MainShellState extends ConsumerState<MainShell> {
   int _index = 0;
+  int? _marketSegmentRequest;
+  int _marketRequestSeq = 0;
+  int? _rpgSegmentRequest;
+  int _rpgRequestSeq = 0;
+
+  void _handleLandmarkNavigate(CitadelDestination dest) {
+    final user = ref.read(authProvider).valueOrNull;
+    final maxIdx = user?.isStaff == true ? 5 : 4;
+    final targetIdx = dest.tabIndex.clamp(0, maxIdx);
+
+    setState(() {
+      _index = targetIdx;
+      if (targetIdx == 2 && dest.subSegment != null) {
+        _marketSegmentRequest = dest.subSegment;
+        _marketRequestSeq++;
+      } else if (targetIdx == 3 && dest.subSegment != null) {
+        _rpgSegmentRequest = dest.subSegment;
+        _rpgRequestSeq++;
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -33,25 +63,64 @@ class _MainShellState extends ConsumerState<MainShell> {
     final showAdmin = user?.isStaff == true;
 
     final screens = <Widget>[
+      CitadelMapScreen(onNavigate: _handleLandmarkNavigate),
       const HudScreen(),
-      const MarketScreen(),
-      const RpgScreen(),
+      MarketScreen(
+        requestedSegment: _marketSegmentRequest,
+        segmentRequestSeq: _marketRequestSeq,
+      ),
+      RpgScreen(
+        requestedSegment: _rpgSegmentRequest,
+        segmentRequestSeq: _rpgRequestSeq,
+      ),
       const CommunityScreen(),
       if (showAdmin) const AdminScreen(),
     ];
 
     final safeIndex = _index.clamp(0, screens.length - 1);
 
-    final tabs = <_NavTabDef>[
-      const _NavTabDef(icon: CupertinoIcons.shield_lefthalf_fill, label: 'HUD'),
-      const _NavTabDef(icon: CupertinoIcons.chart_bar_alt_fill, label: 'Piață'),
-      const _NavTabDef(icon: CupertinoIcons.flame_fill, label: 'RPG'),
-      const _NavTabDef(icon: CupertinoIcons.chat_bubble_2_fill, label: 'Social'),
+    final tabs = <_HotbarTabDef>[
+      const _HotbarTabDef(
+        slotNum: '1',
+        icon: Icons.map_rounded,
+        label: 'Citadelă',
+        accent: IceColors.iceCyan,
+      ),
+      const _HotbarTabDef(
+        slotNum: '2',
+        icon: CupertinoIcons.shield_lefthalf_fill,
+        label: 'Codex',
+        accent: IceColors.goldLight,
+      ),
+      const _HotbarTabDef(
+        slotNum: '3',
+        icon: Icons.storefront_rounded,
+        label: 'Piață',
+        accent: IceColors.xpGreen,
+      ),
+      const _HotbarTabDef(
+        slotNum: '4',
+        icon: CupertinoIcons.flame_fill,
+        label: 'RPG',
+        accent: Color(0xFFF97316),
+      ),
+      const _HotbarTabDef(
+        slotNum: '5',
+        icon: CupertinoIcons.chat_bubble_2_fill,
+        label: 'Social',
+        accent: Color(0xFF38BDF8),
+      ),
       if (showAdmin)
-        const _NavTabDef(icon: CupertinoIcons.command, label: 'Admin'),
+        const _HotbarTabDef(
+          slotNum: '6',
+          icon: CupertinoIcons.command,
+          label: 'Admin',
+          accent: IceColors.crimson,
+        ),
     ];
 
     final bottomInset = MediaQuery.of(context).padding.bottom;
+    final xpPct = ((user?.xpProgress ?? 0) * 100).round();
 
     return Scaffold(
       extendBody: true,
@@ -60,74 +129,59 @@ class _MainShellState extends ConsumerState<MainShell> {
         children: screens,
       ),
       bottomNavigationBar: Container(
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              Color(0xF7161E2E),
-              Color(0xFC0C1018),
-            ],
+        decoration: const BoxDecoration(
+          color: IceColors.bevelDark,
+          border: Border(
+            top: BorderSide(color: IceColors.bevelLight, width: 2),
           ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.55),
-              blurRadius: 16,
-              offset: const Offset(0, -4),
-            ),
-          ],
+        ),
+        padding: EdgeInsets.fromLTRB(
+          8,
+          6,
+          8,
+          bottomInset > 0 ? bottomInset : 8,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            // Thin antique gold top rule with centered frost diamond
-            SizedBox(
-              height: 3,
-              child: Stack(
-                alignment: Alignment.center,
-                clipBehavior: Clip.none,
-                children: [
-                  Container(
-                    height: 1.1,
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [
-                          IceColors.goldDark.withValues(alpha: 0.45),
-                          IceColors.gold.withValues(alpha: 0.9),
-                          IceColors.goldLight,
-                          IceColors.gold.withValues(alpha: 0.9),
-                          IceColors.goldDark.withValues(alpha: 0.45),
-                        ],
-                      ),
-                    ),
-                  ),
-                  Transform.rotate(
-                    angle: math.pi / 4,
-                    child: Container(
-                      width: 6,
-                      height: 6,
-                      decoration: BoxDecoration(
-                        color: IceColors.frost,
-                        border: Border.all(
-                          color: IceColors.goldLight,
-                          width: 0.8,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+            // Classic green Minecraft XP Bar sitting directly above the Hotbar
+            Padding(
+              padding: const EdgeInsets.fromLTRB(2, 0, 2, 5),
+              child: McXpBar(
+                level: user?.level ?? 1,
+                progress: user?.xpProgress ?? 0,
+                height: 8,
+                rightLabel: '$xpPct% XP',
               ),
             ),
-            Padding(
-              padding: EdgeInsets.fromLTRB(6, 6, 6, bottomInset > 0 ? bottomInset : 8),
+            // Authentic Minecraft Hotbar Frame with square recessed McSlots
+            Container(
+              padding: const EdgeInsets.all(3),
+              decoration: const BoxDecoration(
+                color: Color(0xFF151922),
+                border: Border(
+                  top: BorderSide(color: IceColors.bevelLight, width: 2),
+                  left: BorderSide(color: IceColors.bevelLight, width: 2),
+                  right: BorderSide(color: IceColors.bevelDark, width: 2),
+                  bottom: BorderSide(color: IceColors.bevelDark, width: 2),
+                ),
+              ),
               child: Row(
                 children: [
                   for (int i = 0; i < tabs.length; i++)
                     Expanded(
-                      child: _RpgNavButton(
-                        def: tabs[i],
-                        active: i == safeIndex,
-                        onTap: () => setState(() => _index = i),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 1.5),
+                        child: _HotbarSlotButton(
+                          def: tabs[i],
+                          active: i == safeIndex,
+                          onTap: () {
+                            if (i != safeIndex) {
+                              HapticFeedback.selectionClick();
+                              setState(() => _index = i);
+                            }
+                          },
+                        ),
                       ),
                     ),
                 ],
@@ -140,12 +194,12 @@ class _MainShellState extends ConsumerState<MainShell> {
   }
 }
 
-class _RpgNavButton extends StatelessWidget {
-  final _NavTabDef def;
+class _HotbarSlotButton extends StatelessWidget {
+  final _HotbarTabDef def;
   final bool active;
   final VoidCallback onTap;
 
-  const _RpgNavButton({
+  const _HotbarSlotButton({
     required this.def,
     required this.active,
     required this.onTap,
@@ -153,64 +207,40 @@ class _RpgNavButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        margin: const EdgeInsets.symmetric(horizontal: 2),
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(5),
-          gradient: active
-              ? LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    IceColors.gold.withValues(alpha: 0.18),
-                    IceColors.gold.withValues(alpha: 0.04),
-                  ],
-                )
-              : null,
-          border: Border.all(
-            color: active
-                ? IceColors.gold.withValues(alpha: 0.42)
-                : Colors.transparent,
-            width: 0.8,
-          ),
-        ),
+    return Transform.translate(
+      offset: Offset(0, active ? -1.5 : 0),
+      child: McSlot(
+        height: 50,
+        slotNumber: def.slotNum,
+        selected: active,
+        accentColor: active ? def.accent : null,
+        padding: const EdgeInsets.fromLTRB(3, 6, 3, 4),
+        onTap: onTap,
         child: Column(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(
               def.icon,
-              size: 20,
-              color: active ? IceColors.goldLight : IceColors.textMuted,
-            ),
-            const SizedBox(height: 3),
-            Text(
-              def.label.toUpperCase(),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: headingStyle(
-                fontSize: 9,
-                fontWeight: active ? FontWeight.w800 : FontWeight.w600,
-                color: active ? IceColors.goldLight : IceColors.textMuted,
-                letterSpacing: 0.55,
-              ),
+              size: active ? 19 : 17,
+              color: active ? def.accent : IceColors.textMuted,
             ),
             const SizedBox(height: 2),
-            if (active)
-              Transform.rotate(
-                angle: math.pi / 4,
-                child: Container(
-                  width: 4,
-                  height: 4,
-                  color: IceColors.gold,
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                def.label.toUpperCase(),
+                maxLines: 1,
+                style: pixelStyle(
+                  fontSize: 7.2,
+                  fontWeight: FontWeight.w700,
+                  color: active ? IceColors.selectorWhite : IceColors.textMuted,
+                  letterSpacing: 0.1,
+                  shadows: const [
+                    Shadow(color: Colors.black, offset: Offset(1, 1)),
+                  ],
                 ),
-              )
-            else
-              const SizedBox(height: 4),
+              ),
+            ),
           ],
         ),
       ),

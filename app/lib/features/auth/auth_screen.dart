@@ -103,17 +103,18 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         child: SafeArea(
           child: Center(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 22),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 420),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     _buildBrandHeader(),
-                    const SizedBox(height: 22),
+                    const SizedBox(height: 18),
                     IceCard(
-                      padding: const EdgeInsets.fromLTRB(18, 18, 18, 20),
-                      borderColor: IceColors.gold.withValues(alpha: 0.52),
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
+                      borderColor: IceColors.gold.withValues(alpha: 0.72),
+                      elevated: true,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -125,7 +126,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                             style: headingStyle(
                               fontSize: 12,
                               color: IceColors.goldLight,
-                              letterSpacing: 1.6,
+                              letterSpacing: 0.9,
                             ),
                           ),
                           const RpgDivider(verticalPadding: 10),
@@ -140,7 +141,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                               });
                             },
                           ),
-                          const SizedBox(height: 18),
+                          const SizedBox(height: 16),
                           if (_segment == 0) ...[
                             _buildField(
                               controller: _identifierCtrl,
@@ -199,7 +200,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                             ),
                             const SizedBox(height: 6),
                             Text(
-                              'După crearea contului poți genera un cod live de conectare în HUD pentru sincronizarea cu serverul Minecraft.',
+                              'După crearea contului poți genera un cod live de conectare în Codex pentru sincronizarea cu serverul Minecraft.',
                               style: bodyStyle(
                                 color: IceColors.textMuted,
                                 fontSize: 11,
@@ -212,11 +213,10 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                               padding: const EdgeInsets.all(10),
                               decoration: BoxDecoration(
                                 color:
-                                    IceColors.crimson.withValues(alpha: 0.14),
-                                borderRadius: BorderRadius.circular(5),
+                                    IceColors.crimson.withValues(alpha: 0.16),
                                 border: Border.all(
-                                  color:
-                                      IceColors.crimson.withValues(alpha: 0.58),
+                                  color: IceColors.crimson,
+                                  width: 2,
                                 ),
                               ),
                               child: Row(
@@ -240,7 +240,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                               ),
                             ),
                           ],
-                          const SizedBox(height: 20),
+                          const SizedBox(height: 18),
                           RpgGoldButton(
                             label: _segment == 0
                                 ? 'Intră în IceLegends'
@@ -254,13 +254,13 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                         ],
                       ),
                     ),
-                    const SizedBox(height: 18),
+                    const SizedBox(height: 14),
                     Text(
                       'ICELEGENDS SMP RPG v4 • COMPANION iOS\n$kApiBaseUrl',
                       textAlign: TextAlign.center,
                       style: monoStyle(
                         color: IceColors.textMuted.withValues(alpha: 0.8),
-                        fontSize: 10.5,
+                        fontSize: 10,
                         fontWeight: FontWeight.w500,
                       ),
                     ),
@@ -277,33 +277,48 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   Widget _buildBrandHeader() {
     return Column(
       children: [
-        const RpgCrest(size: 80),
-        const SizedBox(height: 14),
+        const McSlot(
+          size: 76,
+          accentColor: IceColors.iceCyan,
+          showRarityBar: true,
+          padding: EdgeInsets.all(8),
+          child: RpgCrest(size: 56),
+        ),
+        const SizedBox(height: 12),
         Text(
           'ICELEGENDS',
           style: headingStyle(
-            fontSize: 28,
-            fontWeight: FontWeight.w800,
+            fontSize: 22,
+            fontWeight: FontWeight.w700,
             color: IceColors.goldLight,
-            letterSpacing: 3.4,
-          ),
-        ),
-        const SizedBox(height: 3),
-        Text(
-          'CRONICA NORDULUI • SMP RPG v4',
-          textAlign: TextAlign.center,
-          style: headingStyle(
-            fontSize: 10.5,
-            fontWeight: FontWeight.w600,
-            color: IceColors.frost,
             letterSpacing: 1.8,
           ),
         ),
         const SizedBox(height: 4),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          decoration: BoxDecoration(
+            color: IceColors.slotBg,
+            border: Border.all(
+              color: IceColors.iceCyan.withValues(alpha: 0.7),
+              width: 1.5,
+            ),
+          ),
+          child: Text(
+            'CITADELA NORDULUI • SMP v4',
+            textAlign: TextAlign.center,
+            style: pixelStyle(
+              fontSize: 8.5,
+              color: IceColors.iceCyan,
+              letterSpacing: 0.7,
+            ),
+          ),
+        ),
+        const SizedBox(height: 6),
         Text(
           'Economie vie, Bresle & RCON din Citadela Boreală',
           textAlign: TextAlign.center,
-          style: bodyStyle(color: IceColors.textMuted, fontSize: 12.5),
+          style: bodyStyle(color: IceColors.textMuted, fontSize: 12),
         ),
       ],
     );
@@ -323,14 +338,14 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       children: [
         Text(
           label.toUpperCase(),
-          style: headingStyle(
+          style: pixelStyle(
             color: IceColors.textSecondary,
-            fontSize: 10,
+            fontSize: 8,
             fontWeight: FontWeight.w700,
-            letterSpacing: 0.9,
+            letterSpacing: 0.4,
           ),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 5),
         CupertinoTextField(
           controller: controller,
           obscureText: obscureText,
@@ -339,20 +354,16 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           placeholder: placeholder,
           placeholderStyle: bodyStyle(
             color: IceColors.textMuted.withValues(alpha: 0.78),
-            fontSize: 13,
+            fontSize: 12.5,
           ),
-          style: bodyStyle(color: IceColors.textPrimary, fontSize: 14),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          style: bodyStyle(color: IceColors.textPrimary, fontSize: 13.5),
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 11),
           prefix: Padding(
-            padding: const EdgeInsets.only(left: 12),
-            child: Icon(icon, size: 16, color: IceColors.gold),
+            padding: const EdgeInsets.only(left: 10),
+            child: Icon(icon, size: 15, color: IceColors.gold),
           ),
           suffix: suffix,
-          decoration: BoxDecoration(
-            color: IceColors.stoneAbyss,
-            borderRadius: BorderRadius.circular(5),
-            border: Border.all(color: IceColors.borderIron, width: 1),
-          ),
+          decoration: mcFieldDecoration(),
         ),
       ],
     );

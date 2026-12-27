@@ -164,47 +164,54 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
     final rewardCtrl = TextEditingController(text: '1000');
     final reasonCtrl = TextEditingController();
 
-    final submitted = await showCupertinoDialog<bool>(
+    final submitted = await showMcDialog<bool>(
       context: context,
-      builder: (ctx) => CupertinoAlertDialog(
-        title: const Text('Plasează Recompensă (Bounty)'),
-        content: Padding(
-          padding: const EdgeInsets.only(top: 10),
-          child: Column(
-            children: [
-              CupertinoTextField(
-                controller: targetCtrl,
-                placeholder: 'Username țintă',
-                style: bodyStyle(color: IceColors.textPrimary),
-              ),
-              const SizedBox(height: 8),
-              CupertinoTextField(
-                controller: rewardCtrl,
-                keyboardType: TextInputType.number,
-                placeholder: 'Recompensă Glaci (min 500)',
-                style: monoStyle(),
-              ),
-              const SizedBox(height: 8),
-              CupertinoTextField(
-                controller: reasonCtrl,
-                placeholder: 'Motiv (max 120 caractere)',
-                style: bodyStyle(color: IceColors.textPrimary),
-              ),
-            ],
+      title: 'Plasează Bounty',
+      accent: IceColors.crimson,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          CupertinoTextField(
+            controller: targetCtrl,
+            placeholder: 'Username țintă',
+            placeholderStyle: bodyStyle(color: IceColors.textMuted, fontSize: 12),
+            style: bodyStyle(color: IceColors.textPrimary),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+            decoration: mcFieldDecoration(),
           ),
-        ),
-        actions: [
-          CupertinoDialogAction(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Anulează'),
+          const SizedBox(height: 8),
+          CupertinoTextField(
+            controller: rewardCtrl,
+            keyboardType: TextInputType.number,
+            placeholder: 'Recompensă Glaci (min 500)',
+            placeholderStyle: bodyStyle(color: IceColors.textMuted, fontSize: 12),
+            style: monoStyle(color: IceColors.goldLight),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+            decoration: mcFieldDecoration(),
           ),
-          CupertinoDialogAction(
-            isDefaultAction: true,
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Plasează'),
+          const SizedBox(height: 8),
+          CupertinoTextField(
+            controller: reasonCtrl,
+            placeholder: 'Motiv (max 120 caractere)',
+            placeholderStyle: bodyStyle(color: IceColors.textMuted, fontSize: 12),
+            style: bodyStyle(color: IceColors.textPrimary),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+            decoration: mcFieldDecoration(),
           ),
         ],
       ),
+      actions: [
+        RpgGoldButton.iron(
+          label: 'Anulează',
+          compact: true,
+          onPressed: () => Navigator.of(context).pop(false),
+        ),
+        RpgGoldButton.crimson(
+          label: 'Plasează',
+          compact: true,
+          onPressed: () => Navigator.of(context).pop(true),
+        ),
+      ],
     );
 
     final target = targetCtrl.text.trim();
@@ -245,46 +252,53 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
     final tagCtrl = TextEditingController();
     final descCtrl = TextEditingController();
 
-    final submitted = await showCupertinoDialog<bool>(
+    final submitted = await showMcDialog<bool>(
       context: context,
-      builder: (ctx) => CupertinoAlertDialog(
-        title: const Text('Fondează Clan (5.000 Glaci)'),
-        content: Padding(
-          padding: const EdgeInsets.only(top: 10),
-          child: Column(
-            children: [
-              CupertinoTextField(
-                controller: nameCtrl,
-                placeholder: 'Nume clan (3-24)',
-                style: bodyStyle(color: IceColors.textPrimary),
-              ),
-              const SizedBox(height: 8),
-              CupertinoTextField(
-                controller: tagCtrl,
-                placeholder: 'TAG (2-5 A-Z0-9)',
-                style: monoStyle(),
-              ),
-              const SizedBox(height: 8),
-              CupertinoTextField(
-                controller: descCtrl,
-                placeholder: 'Descriere (opțional)',
-                style: bodyStyle(color: IceColors.textPrimary),
-              ),
-            ],
+      title: 'Fondează Clan (5K G)',
+      accent: IceColors.gold,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          CupertinoTextField(
+            controller: nameCtrl,
+            placeholder: 'Nume clan (3-24)',
+            placeholderStyle: bodyStyle(color: IceColors.textMuted, fontSize: 12),
+            style: bodyStyle(color: IceColors.textPrimary),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+            decoration: mcFieldDecoration(),
           ),
-        ),
-        actions: [
-          CupertinoDialogAction(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Anulează'),
+          const SizedBox(height: 8),
+          CupertinoTextField(
+            controller: tagCtrl,
+            placeholder: 'TAG (2-5 A-Z0-9)',
+            placeholderStyle: bodyStyle(color: IceColors.textMuted, fontSize: 12),
+            style: monoStyle(color: IceColors.goldLight),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+            decoration: mcFieldDecoration(),
           ),
-          CupertinoDialogAction(
-            isDefaultAction: true,
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Creează'),
+          const SizedBox(height: 8),
+          CupertinoTextField(
+            controller: descCtrl,
+            placeholder: 'Descriere (opțional)',
+            placeholderStyle: bodyStyle(color: IceColors.textMuted, fontSize: 12),
+            style: bodyStyle(color: IceColors.textPrimary),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+            decoration: mcFieldDecoration(),
           ),
         ],
       ),
+      actions: [
+        RpgGoldButton.iron(
+          label: 'Anulează',
+          compact: true,
+          onPressed: () => Navigator.of(context).pop(false),
+        ),
+        RpgGoldButton(
+          label: 'Creează',
+          compact: true,
+          onPressed: () => Navigator.of(context).pop(true),
+        ),
+      ],
     );
 
     final name = nameCtrl.text.trim();
@@ -360,7 +374,7 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(authProvider).valueOrNull;
-    final bottomPad = MediaQuery.of(context).padding.bottom + 88;
+    final bottomPad = MediaQuery.of(context).padding.bottom + 108;
 
     return IceBackground(
       child: SafeArea(
@@ -368,7 +382,7 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -376,12 +390,11 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
                     children: [
                       Expanded(
                         child: Text(
-                          'BRESLE & COMUNITATE',
+                          'TAVERNA & SOCIAL',
                           style: headingStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
+                            fontSize: 15.5,
                             color: IceColors.goldLight,
-                            letterSpacing: 1.0,
+                            letterSpacing: 0.6,
                           ),
                         ),
                       ),
@@ -407,6 +420,7 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
                   RpgSegmentedBar(
                     labels: const ['Chat', 'Bounty', 'Clanuri', 'Top'],
                     selectedIndex: _segment,
+                    activeAccent: const Color(0xFF38BDF8),
                     onChanged: (val) {
                       if (val == _segment) return;
                       setState(() => _segment = val);
@@ -428,7 +442,7 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
                           onRefresh: _loadCurrentTab,
                         ),
                         SliverPadding(
-                          padding: EdgeInsets.fromLTRB(16, 4, 16, bottomPad),
+                          padding: EdgeInsets.fromLTRB(14, 4, 14, bottomPad),
                           sliver: _buildNonChatSliver(user),
                         ),
                       ],
@@ -447,24 +461,24 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
       ('clan', 'Clan'),
       if (user?.isStaff == true) ('staff', 'Staff'),
     ];
-    final composerBottom = MediaQuery.of(context).padding.bottom + 82;
+    final composerBottom = MediaQuery.of(context).padding.bottom + 106;
 
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
           child: SizedBox(
             height: 32,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: channels.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 8),
+              separatorBuilder: (_, __) => const SizedBox(width: 6),
               itemBuilder: (_, idx) {
                 final (key, label) = channels[idx];
                 return RpgChip(
                   label: '#$label',
                   selected: _chatChannel == key,
-                  activeColor: IceColors.frost,
+                  activeColor: IceColors.iceCyan,
                   mono: true,
                   onTap: () {
                     setState(() => _chatChannel = key);
@@ -489,12 +503,13 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
                     )
                   : ListView.builder(
                       controller: _chatScrollCtrl,
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                      padding: const EdgeInsets.fromLTRB(14, 4, 14, 10),
                       itemCount: _messages.length,
                       itemBuilder: (_, idx) {
                         final m = _messages[idx];
                         final role = m['senderRole']?.toString() ?? 'player';
                         final tag = m['clanTag']?.toString();
+                        final rCol = roleColor(role);
                         final ts = DateTime.tryParse(
                           m['createdAt']?.toString() ?? '',
                         );
@@ -502,11 +517,11 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
                         return IceCard(
                           margin: const EdgeInsets.only(bottom: 7),
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 9,
+                            horizontal: 10,
+                            vertical: 8,
                           ),
                           showRivets: false,
-                          borderColor: roleColor(role).withValues(alpha: 0.25),
+                          borderColor: rCol.withValues(alpha: 0.45),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -516,17 +531,17 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
                                     Text(
                                       '[$tag] ',
                                       style: monoStyle(
-                                        fontSize: 11,
+                                        fontSize: 10.5,
                                         color: IceColors.goldLight,
                                       ),
                                     ),
                                   Text(
                                     m['senderUsername']?.toString() ?? '',
-                                    style: headingStyle(
-                                      color: roleColor(role),
+                                    style: pixelStyle(
+                                      color: rCol,
                                       fontWeight: FontWeight.w700,
-                                      fontSize: 12,
-                                      letterSpacing: 0.35,
+                                      fontSize: 8.8,
+                                      letterSpacing: 0.25,
                                     ),
                                   ),
                                   const Spacer(),
@@ -555,34 +570,30 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
                     ),
         ),
         Container(
-          padding: EdgeInsets.fromLTRB(16, 8, 16, composerBottom),
+          padding: EdgeInsets.fromLTRB(14, 8, 14, composerBottom),
           decoration: const BoxDecoration(
-            color: IceColors.surface,
-            border: Border(top: BorderSide(color: IceColors.borderGoldSubtle)),
+            color: IceColors.deepslate,
+            border: Border(top: BorderSide(color: IceColors.bevelLight, width: 2)),
           ),
           child: Row(
             children: [
               Expanded(
                 child: CupertinoTextField(
                   controller: _chatCtrl,
-                  placeholder: 'Mesaj în #$_chatChannel [iPhone] ↔ MC...',
+                  placeholder: 'Mesaj în #$_chatChannel ↔ MC...',
                   placeholderStyle: bodyStyle(
                     color: IceColors.textMuted,
                     fontSize: 12.5,
                   ),
                   style: bodyStyle(
                     color: IceColors.textPrimary,
-                    fontSize: 13.5,
+                    fontSize: 13,
                   ),
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
+                    horizontal: 11,
                     vertical: 10,
                   ),
-                  decoration: BoxDecoration(
-                    color: IceColors.stoneAbyss,
-                    borderRadius: BorderRadius.circular(5),
-                    border: Border.all(color: IceColors.borderIron),
-                  ),
+                  decoration: mcFieldDecoration(),
                   onSubmitted: (_) => _sendMessage(),
                 ),
               ),
@@ -629,9 +640,20 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
             final reward = (b['rewardGlaci'] as num?)?.toInt() ?? 0;
             return IceCard(
               margin: const EdgeInsets.only(bottom: 10),
-              borderColor: IceColors.crimson.withValues(alpha: 0.52),
+              borderColor: IceColors.crimson,
               child: Row(
                 children: [
+                  const McSlot(
+                    size: 42,
+                    accentColor: IceColors.crimson,
+                    padding: EdgeInsets.zero,
+                    child: Icon(
+                      Icons.gps_fixed_rounded,
+                      color: IceColors.crimson,
+                      size: 19,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -639,7 +661,7 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
                         Text(
                           'ȚINTĂ: ${b['targetUsername']}',
                           style: headingStyle(
-                            fontSize: 13.5,
+                            fontSize: 11.5,
                             color: IceColors.crimson,
                           ),
                         ),
@@ -651,12 +673,12 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
                             fontSize: 12,
                           ),
                         ),
-                        const SizedBox(height: 3),
+                        const SizedBox(height: 2),
                         Text(
                           'Plasat de ${b['creatorUsername']}',
                           style: bodyStyle(
                             color: IceColors.textMuted,
-                            fontSize: 11,
+                            fontSize: 10.5,
                           ),
                         ),
                       ],
@@ -665,20 +687,14 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
                   const SizedBox(width: 8),
                   Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
+                      horizontal: 8,
                       vertical: 5,
                     ),
-                    decoration: BoxDecoration(
-                      color: IceColors.stoneAbyss,
-                      borderRadius: BorderRadius.circular(4),
-                      border: Border.all(
-                        color: IceColors.gold.withValues(alpha: 0.55),
-                      ),
-                    ),
+                    decoration: mcFieldDecoration(accent: IceColors.gold),
                     child: Text(
                       '${formatGlaci(reward)} G',
                       style: monoStyle(
-                        fontSize: 13,
+                        fontSize: 12,
                         color: IceColors.goldLight,
                         fontWeight: FontWeight.w800,
                       ),
@@ -712,11 +728,23 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
             final isMyClan = user?.clanId == id;
             return IceCard(
               margin: const EdgeInsets.only(bottom: 10),
-              borderColor: isMyClan
-                  ? IceColors.mint.withValues(alpha: 0.62)
-                  : IceColors.borderGoldSubtle,
+              borderColor:
+                  isMyClan ? IceColors.xpGreen : IceColors.bevelLight,
               child: Row(
                 children: [
+                  McSlot(
+                    size: 42,
+                    accentColor: isMyClan ? IceColors.xpGreen : IceColors.gold,
+                    padding: EdgeInsets.zero,
+                    child: Text(
+                      c['tag']?.toString() ?? '?',
+                      style: pixelStyle(
+                        fontSize: 8.5,
+                        color: isMyClan ? IceColors.xpGreen : IceColors.goldLight,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -724,7 +752,7 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
                         Text(
                           '[${c['tag']}] ${c['name']}',
                           style: headingStyle(
-                            fontSize: 14,
+                            fontSize: 11.5,
                             color: IceColors.goldLight,
                           ),
                         ),
@@ -736,10 +764,13 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
                             fontSize: 11,
                           ),
                         ),
-                        const SizedBox(height: 3),
+                        const SizedBox(height: 2),
                         Text(
-                          'Trezorerie: ${formatCompactGlaci((c['treasuryGlaci'] as num?)?.toInt() ?? 0)} G • Războaie: ${c['warWins']}W-${c['warLosses']}L',
-                          style: monoStyle(fontSize: 10.5, color: IceColors.frost),
+                          'Trezorerie: ${formatCompactGlaci((c['treasuryGlaci'] as num?)?.toInt() ?? 0)} G • ${c['warWins']}W-${c['warLosses']}L',
+                          style: monoStyle(
+                            fontSize: 10,
+                            color: IceColors.iceCyan,
+                          ),
                         ),
                       ],
                     ),
@@ -755,22 +786,16 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
                   else if (isMyClan)
                     Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 3,
+                        horizontal: 6,
+                        vertical: 4,
                       ),
-                      decoration: BoxDecoration(
-                        color: IceColors.stoneAbyss,
-                        borderRadius: BorderRadius.circular(3),
-                        border: Border.all(
-                          color: IceColors.mint.withValues(alpha: 0.55),
-                        ),
-                      ),
+                      decoration: mcFieldDecoration(accent: IceColors.xpGreen),
                       child: Text(
-                        'CLANUL TĂU',
-                        style: headingStyle(
-                          color: IceColors.mint,
-                          fontSize: 8.5,
-                          fontWeight: FontWeight.w800,
+                        'CLANUL\nTĂU',
+                        textAlign: TextAlign.center,
+                        style: pixelStyle(
+                          color: IceColors.xpGreen,
+                          fontSize: 6.5,
                         ),
                       ),
                     ),
@@ -793,11 +818,11 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
     return SliverList(
       delegate: SliverChildListDelegate([
         SizedBox(
-          height: 34,
+          height: 32,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             itemCount: metrics.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 8),
+            separatorBuilder: (_, __) => const SizedBox(width: 6),
             itemBuilder: (_, idx) {
               final (key, label) = metrics[idx];
               return RpgChip(
@@ -812,7 +837,7 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
             },
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
         ..._leaderboard.map((e) {
           final rank = (e['rank'] as num?)?.toInt() ?? 0;
           final metricVal = (e['metricValue'] as num?)?.toInt() ?? 0;
@@ -826,25 +851,27 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
           final tag = e['clanTag']?.toString();
 
           return IceCard(
-            margin: const EdgeInsets.only(bottom: 8),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            margin: const EdgeInsets.only(bottom: 7),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             showRivets: rank <= 3,
-            borderColor: rank <= 3
-                ? rankColor.withValues(alpha: 0.52)
-                : IceColors.borderGoldSubtle,
+            borderColor: rank <= 3 ? rankColor : IceColors.bevelLight,
             child: Row(
               children: [
-                SizedBox(
-                  width: 38,
+                McSlot(
+                  size: 36,
+                  accentColor: rank <= 3 ? rankColor : null,
+                  showRarityBar: rank <= 3,
+                  padding: EdgeInsets.zero,
                   child: Text(
                     '#$rank',
                     style: monoStyle(
-                      fontSize: 14,
+                      fontSize: 11.5,
                       fontWeight: FontWeight.w800,
                       color: rankColor,
                     ),
                   ),
                 ),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -852,7 +879,7 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
                       Text(
                         '${(tag != null && tag.isNotEmpty) ? '[$tag] ' : ''}${e['displayName']}',
                         style: headingStyle(
-                          fontSize: 13,
+                          fontSize: 11,
                           color: IceColors.textPrimary,
                         ),
                       ),
@@ -868,7 +895,7 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
                 ),
                 Text(
                   formatGlaci(metricVal),
-                  style: monoStyle(fontSize: 13, color: IceColors.goldLight),
+                  style: monoStyle(fontSize: 12.5, color: IceColors.goldLight),
                 ),
               ],
             ),
