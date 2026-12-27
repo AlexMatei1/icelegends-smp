@@ -1,41 +1,37 @@
-import http from "node:http";
-import { createApp } from "./app.js";
-import { env } from "./config/env.js";
-import { closeDatabase } from "./db/database.js";
-import { initSchema } from "./db/schema.js";
-import { seedDatabase } from "./db/seed.js";
-import { runMarketTick } from "./services/economy.js";
-import { wsHub } from "./services/wsHub.js";
+import { createApp } from './app.js';
 
-initSchema();
-seedDatabase();
+const PORT = Number(process.env.PORT ?? 4000);
+const HOST = process.env.HOST ?? '0.0.0.0';
 
-const app = createApp();
-const server = http.createServer(app);
-wsHub.attach(server);
+async function main(): Promise<void> {
+  const { server, rcon, close } = createApp();
 
-const marketTickInterval = setInterval(() => {
-  void runMarketTick().catch((err) => {
-    console.error("[market-tick] Error:", err);
+  await rcon.connect();
+
+  await new Promise<void>((resolve) => {
+    server.listen(PORT, HOST, () => resolve());
   });
-}, 10_000);
-marketTickInterval.unref();
 
-server.listen(env.PORT, () => {
-  console.log(
-    `[IceLegends v4 API] Listening on http://localhost:${env.PORT} (env=${env.NODE_ENV}, ws=/ws/live)`
-  );
-});
+  console.log(`[api] IceLegends SMP API listening on http://${HOST}:${PORT}`);
 
-function shutdown(signal: string): void {
-  console.log(`[IceLegends v4 API] Received ${signal}, shutting down...`);
-  clearInterval(marketTickInterval);
-  wsHub.close();
-  server.close(() => {
-    closeDatabase();
+  let shuttingDown = false;
+  const shutdown = async (signal: string): Promise<void> => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`[api] ${signal} received, shutting down...`);
+    await close();
     process.exit(0);
+  };
+
+  process.on('SIGINT', () => {
+    void shutdown('SIGINT');
+  });
+  process.on('SIGTERM', () => {
+    void shutdown('SIGTERM');
   });
 }
 
-process.on("SIGINT", () => shutdown("SIGINT"));
-process.on("SIGTERM", () => shutdown("SIGTERM"));
+main().catch((err) => {
+  console.error('[api] fatal startup error:', err);
+  process.exit(1);
+});

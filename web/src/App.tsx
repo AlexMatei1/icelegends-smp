@@ -1,467 +1,528 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { LogOut, Wifi, WifiOff, X } from 'lucide-react';
-import { CitadelMap, type CitadelDestination } from './components/CitadelMap';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  McBookIcon,
-  McCoinIcon,
-  McCommandBlockIcon,
-  McCompassIcon,
-  McCrystalIcon,
-  McEmeraldIcon,
-  McLanternIcon,
-  McPlayerHead,
-  McSwordIcon,
-} from './components/McIcons';
-import { IceSlot, McHudStatusBars, OreButton } from './components/OreUi';
-import { McCrest } from './components/RpgFrame';
+  Check,
+  Coins,
+  Copy,
+  Home,
+  Loader2,
+  LogOut,
+  Radio,
+  Shield,
+  ShoppingBag,
+  Users,
+  X,
+} from 'lucide-react';
 import {
   api,
-  clearTokens,
-  formatGlaci,
-  getAccessToken,
-  getRefreshToken,
-  hasMinRole,
-  liveSocket,
-} from './lib/api';
-import { AdminPage } from './pages/AdminPage';
-import { AuthPage } from './pages/AuthPage';
-import { CommunityPage } from './pages/CommunityPage';
-import { HudPage } from './pages/HudPage';
-import { MarketPage, type MarketSubTab } from './pages/MarketPage';
-import { RpgPage, type RpgSubTab } from './pages/RpgPage';
-import type { UserSummary } from './types';
+  copyToClipboard,
+  formatNumber,
+  getStoredToken,
+  isStaffRole,
+  setStoredToken,
+  setUnauthorizedHandler,
+  type ChatMessage,
+  type ServerInfo,
+  type User,
+  type WsEvent,
+} from './api';
+import { AdminView } from './components/AdminView';
+import { AuthView, BrandMark } from './components/AuthView';
+import { HomeView } from './components/HomeView';
+import { MarketView } from './components/MarketView';
+import { PlayerAvatar } from './components/PlayerAvatar';
+import { SocialView } from './components/SocialView';
 
-type MainTab = 'citadel' | 'hud' | 'market' | 'rpg' | 'community' | 'admin';
+type NavTab = 'home' | 'market' | 'social' | 'admin';
 
-interface ToastItem {
-  id: string;
-  title: string;
-  body: string;
-  tone: 'info' | 'success' | 'error';
+interface ToastState {
+  id: number;
+  message: string;
+  tone: 'info' | 'error' | 'broadcast';
+}
+
+const TAB_TITLES: Record<NavTab, string> = {
+  home: 'Acasă',
+  market: 'Piață',
+  social: 'Social',
+  admin: 'Staff Console',
+};
+
+function mergeChatMessage(list: ChatMessage[], incoming: ChatMessage): ChatMessage[] {
+  const incomingId = String(incoming.id);
+  if (list.some((item) => String(item.id) === incomingId)) {
+    return list;
+  }
+  return [...list.slice(-199), incoming];
 }
 
 export function App() {
-  const [user, setUser] = useState<UserSummary | null>(null);
-  const [bootstrapping, setBootstrapping] = useState(true);
-  const [activeTab, setActiveTab] = useState<MainTab>('citadel');
-  const [marketInitialSubTab, setMarketInitialSubTab] = useState<MarketSubTab>('exchange');
-  const [rpgInitialSubTab, setRpgInitialSubTab] = useState<RpgSubTab>('extractors');
+  const [token, setToken] = useState<string | null>(() => getStoredToken());
+  const [user, setUser] = useState<User | null>(null);
+  const [booting, setBooting] = useState<boolean>(() => Boolean(getStoredToken()));
+
+  const [activeTab, setActiveTab] = useState<NavTab>('home');
+  const [vaultOpen, setVaultOpen] = useState(false);
+
+  const [server, setServer] = useState<ServerInfo | null>(null);
+  const [copiedIp, setCopiedIp] = useState(false);
+
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [chatLoading, setChatLoading] = useState(false);
   const [wsConnected, setWsConnected] = useState(false);
-  const [toasts, setToasts] = useState<ToastItem[]>([]);
 
-  const pushToast = useCallback(
-    (title: string, body: string, tone: 'info' | 'success' | 'error' = 'info') => {
-      const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-      setToasts((prev) => [{ id, title, body, tone }, ...prev].slice(0, 4));
-      window.setTimeout(() => {
-        setToasts((prev) => prev.filter((t) => t.id !== id));
-      }, 5500);
-    },
-    [],
-  );
+  const [toast, setToast] = useState<ToastState | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+  const toastSeqRef = useRef(0);
+  const hasActiveUserRef = useRef(false);
+  hasActiveUserRef.current = user !== null;
 
-  // Bootstrap session
-  useEffect(() => {
-    let active = true;
-    async function init() {
-      if (!getAccessToken() && !getRefreshToken()) {
-        setBootstrapping(false);
-        return;
-      }
-      try {
-        const res = await api.getMe();
-        if (active) setUser(res.user);
-      } catch {
-        clearTokens();
-        if (active) setUser(null);
-      } finally {
-        if (active) setBootstrapping(false);
-      }
+  const userId = user?.id ?? null;
+
+  const notify = useCallback((message: string, tone: ToastState['tone'] = 'info') => {
+    toastSeqRef.current += 1;
+    setToast({ id: toastSeqRef.current, message, tone });
+
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
     }
-    void init();
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, tone === 'broadcast' ? 6500 : 3600);
+  }, []);
+
+  const handleLogout = useCallback(() => {
+    setStoredToken(null);
+    setToken(null);
+    setUser(null);
+    setMessages([]);
+    setActiveTab('home');
+    setVaultOpen(false);
+    setWsConnected(false);
+  }, []);
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      const hadSession = hasActiveUserRef.current;
+      handleLogout();
+      if (hadSession) {
+        notify('Sesiunea a expirat. Autentifică-te din nou.', 'error');
+      }
+    });
+    return () => setUnauthorizedHandler(null);
+  }, [handleLogout, notify]);
+
+  useEffect(() => {
     return () => {
-      active = false;
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
     };
   }, []);
 
-  // Live WebSocket lifecycle & global toast notifications
   useEffect(() => {
-    if (!user) {
-      liveSocket.disconnect();
+    if (!token) {
+      setBooting(false);
       return;
     }
 
-    liveSocket.connect();
-    const offStatus = liveSocket.onStatus(setWsConnected);
-    const offNotif = liveSocket.on('notification', (n) => {
-      pushToast(n.title, n.body, 'info');
-    });
-    const offEvent = liveSocket.on('event_launched', ({ event }) => {
-      pushToast(
-        `Eveniment Live (${event.multiplier}x)`,
-        `${event.title} — ${event.description}`,
-        'success',
-      );
-    });
-    const offSold = liveSocket.on('auction_sold', (data) => {
-      if (data.status === 'sold' && data.winnerUsername) {
-        pushToast(
-          'Licitație Finalizată',
-          `${data.itemName} câștigat de ${data.winnerUsername} pentru ${formatGlaci(data.finalPrice)} G.`,
-          'info',
-        );
-      }
-    });
+    let cancelled = false;
+    setBooting(true);
+    api
+      .me()
+      .then((res) => {
+        if (!cancelled) {
+          setUser(res.user);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setStoredToken(null);
+          setToken(null);
+          setUser(null);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setBooting(false);
+        }
+      });
 
     return () => {
-      offStatus();
-      offNotif();
-      offEvent();
-      offSold();
+      cancelled = true;
     };
-  }, [user, pushToast]);
+  }, [token]);
 
-  const isStaff = hasMinRole(user?.role, 'helper');
+  const refreshServer = useCallback(() => {
+    api
+      .server()
+      .then((info) => {
+        setServer(info);
+      })
+      .catch(() => {
+        // Keep last known server status on transient failure.
+      });
+  }, []);
 
-  // Hotbar keyboard shortcuts (1..6 & Esc) when not typing in a field
   useEffect(() => {
-    if (!user) return;
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-      const target = e.target as HTMLElement | null;
-      if (
-        target &&
-        (target.tagName === 'INPUT' ||
-          target.tagName === 'TEXTAREA' ||
-          target.tagName === 'SELECT' ||
-          target.isContentEditable)
-      ) {
+    if (userId === null) return;
+    refreshServer();
+    const interval = window.setInterval(refreshServer, 30000);
+    return () => {
+      window.clearInterval(interval);
+    };
+  }, [userId, refreshServer]);
+
+  useEffect(() => {
+    if (userId === null) return;
+    let cancelled = false;
+    setChatLoading(true);
+    api
+      .chat()
+      .then((res) => {
+        if (!cancelled) setMessages(res.messages);
+      })
+      .catch(() => {
+        // Chat will still accept live WS updates.
+      })
+      .finally(() => {
+        if (!cancelled) setChatLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [userId]);
+
+  useEffect(() => {
+    if (userId === null || !token) return;
+
+    let socket: WebSocket | null = null;
+    let reconnectTimer: number | null = null;
+    let disposed = false;
+    let attempts = 0;
+
+    const connect = () => {
+      if (disposed) return;
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const wsUrl = `${protocol}//${window.location.host}/ws?token=${encodeURIComponent(token)}`;
+
+      try {
+        socket = new WebSocket(wsUrl);
+      } catch {
+        setWsConnected(false);
         return;
       }
 
-      if (e.key === '1') {
-        setActiveTab('citadel');
-      } else if (e.key === '2') {
-        setActiveTab('hud');
-      } else if (e.key === '3') {
-        setMarketInitialSubTab('exchange');
-        setActiveTab('market');
-      } else if (e.key === '4') {
-        setRpgInitialSubTab('extractors');
-        setActiveTab('rpg');
-      } else if (e.key === '5') {
-        setActiveTab('community');
-      } else if (e.key === '6' && isStaff) {
-        setActiveTab('admin');
-      } else if (e.key === 'Escape' && activeTab !== 'citadel') {
-        setActiveTab('citadel');
+      socket.onopen = () => {
+        attempts = 0;
+        if (!disposed) setWsConnected(true);
+      };
+
+      socket.onmessage = (event) => {
+        try {
+          const payload = JSON.parse(String(event.data)) as WsEvent;
+          if (payload.type === 'chat' && payload.message) {
+            setMessages((prev) => mergeChatMessage(prev, payload.message));
+          } else if (payload.type === 'broadcast' && typeof payload.message === 'string') {
+            notify(payload.message, 'broadcast');
+          }
+        } catch {
+          // Ignore malformed WS frames.
+        }
+      };
+
+      socket.onclose = () => {
+        if (disposed) return;
+        setWsConnected(false);
+        const delay = Math.min(10000, 1200 * Math.pow(1.5, attempts));
+        attempts += 1;
+        reconnectTimer = window.setTimeout(connect, delay);
+      };
+
+      socket.onerror = () => {
+        socket?.close();
+      };
+    };
+
+    connect();
+
+    return () => {
+      disposed = true;
+      setWsConnected(false);
+      if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
+      socket?.close();
+    };
+  }, [userId, token, notify]);
+
+  const handleSelectTab = useCallback(
+    (tab: NavTab) => {
+      setActiveTab(tab);
+      if (tab !== 'market') {
+        setVaultOpen(false);
       }
-    }
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [user, isStaff, activeTab]);
+      if (tab === 'home' && userId !== null) {
+        refreshServer();
+      }
+    },
+    [userId, refreshServer],
+  );
 
-  async function handleLogout() {
-    const rt = getRefreshToken() ?? undefined;
-    try {
-      await api.logout(rt);
-    } catch {
-      // ignore network error on logout
-    }
-    clearTokens();
-    liveSocket.disconnect();
-    setUser(null);
-    setActiveTab('citadel');
-  }
-
-  const handlePurseUpdated = useCallback((purseGlaci: number) => {
-    setUser((prev) => (prev ? { ...prev, glaci: purseGlaci } : prev));
+  const handleAuthenticated = useCallback((nextToken: string, nextUser: User) => {
+    setStoredToken(nextToken);
+    setToken(nextToken);
+    setUser(nextUser);
+    setActiveTab('home');
   }, []);
 
-  const handleCitadelNavigate = useCallback((dest: CitadelDestination) => {
-    if (dest.tab === 'market') {
-      setMarketInitialSubTab(dest.subTab);
-    }
-    if (dest.tab === 'rpg' && dest.subTab) {
-      setRpgInitialSubTab(dest.subTab);
-    }
-    setActiveTab(dest.tab);
+  const handleCopyIp = useCallback(() => {
+    const ip = server?.ip || 'mc.ice4legends.com';
+    void copyToClipboard(ip).then((ok) => {
+      if (!ok) {
+        notify('Nu s-a putut copia IP-ul.', 'error');
+        return;
+      }
+      setCopiedIp(true);
+      notify(`IP copiat: ${ip}`);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopiedIp(false);
+        copyTimerRef.current = null;
+      }, 2200);
+    });
+  }, [server?.ip, notify]);
+
+  const handleChatMessageAdded = useCallback((message: ChatMessage) => {
+    setMessages((prev) => mergeChatMessage(prev, message));
   }, []);
 
-  if (bootstrapping) {
+  const handleOpenVaultFromHome = useCallback(() => {
+    setActiveTab('market');
+    setVaultOpen(true);
+  }, []);
+
+  if (booting) {
     return (
-      <div className="relative flex min-h-screen items-center justify-center bg-[#0C0F16] px-4">
-        <div className="mc-snow-layer" aria-hidden="true" />
-        <div className="mc-window relative z-10 flex flex-col items-center gap-4 px-10 py-8 text-center">
-          <McCrest className="h-14 w-14 mc-float" />
-          <div>
-            <p className="font-pixel text-sm font-bold text-[#55FFFF] mc-text-shadow">
-              Se încarcă Citadela...
-            </p>
-            <p className="mt-1 text-xs text-[#94A3B8]">Se construiesc chunk-urile IceLegends v4</p>
-          </div>
-          <div className="mc-xp-track w-52">
-            <div className="mc-xp-fill w-2/3 mc-pulse" />
-          </div>
-        </div>
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#0C0E12]">
+        <BrandMark className="h-11 w-11" />
+        <Loader2 className="h-4 w-4 animate-spin text-[#38BDF8]" />
       </div>
     );
   }
 
-  if (!user) {
-    return (
-      <>
-        <div className="mc-snow-layer" aria-hidden="true" />
-        <AuthPage
-          onAuthenticated={(loggedUser) => {
-            setUser(loggedUser);
-            setActiveTab('citadel');
-            pushToast('Bine ai venit!', `Bun găsit în Citadelă, ${loggedUser.displayName}!`, 'success');
-          }}
-        />
-      </>
-    );
+  if (!user || !token) {
+    return <AuthView onAuthenticated={handleAuthenticated} />;
   }
 
-  const hotbarItems: {
-    id: MainTab;
-    keyNum: string;
-    label: string;
-    icon: ReactNode;
-  }[] = [
-    { id: 'citadel', keyNum: '1', label: 'Citadela', icon: <McCompassIcon className="h-6 w-6 sm:h-7 sm:w-7" /> },
-    { id: 'hud', keyNum: '2', label: 'Codex', icon: <McBookIcon className="h-6 w-6 sm:h-7 sm:w-7" /> },
-    { id: 'market', keyNum: '3', label: 'Piață', icon: <McEmeraldIcon className="h-6 w-6 sm:h-7 sm:w-7" /> },
-    { id: 'rpg', keyNum: '4', label: 'RPG', icon: <McSwordIcon className="h-6 w-6 sm:h-7 sm:w-7" /> },
-    { id: 'community', keyNum: '5', label: 'Social', icon: <McLanternIcon className="h-6 w-6 sm:h-7 sm:w-7" /> },
-    ...(isStaff
-      ? [
-          {
-            id: 'admin' as const,
-            keyNum: '6',
-            label: 'Admin',
-            icon: <McCommandBlockIcon className="h-6 w-6 sm:h-7 sm:w-7" />,
-          },
-        ]
-      : []),
+  const staff = isStaffRole(user.role);
+  const currentTab: NavTab = activeTab === 'admin' && !staff ? 'home' : activeTab;
+
+  const navItems: { id: NavTab; label: string; icon: typeof Home }[] = [
+    { id: 'home', label: 'Acasă', icon: Home },
+    { id: 'market', label: 'Piață', icon: ShoppingBag },
+    { id: 'social', label: 'Social', icon: Users },
+    ...(staff ? [{ id: 'admin' as const, label: 'Admin', icon: Shield }] : []),
   ];
 
-  return (
-    <div className="relative min-h-screen pb-40 sm:pb-44">
-      <div className="mc-snow-layer" aria-hidden="true" />
+  const serverIp = server?.ip || 'mc.ice4legends.com';
+  const onlineCount = server?.playersOnline ?? 0;
 
-      {/* Compact Top GUI Header when NOT on Citadel Map */}
-      {activeTab !== 'citadel' && (
-        <header className="sticky top-0 z-30 border-b-[3px] border-[#090B10] bg-[#161922] shadow-[inset_0_-2px_0_#2F3647,0_4px_0_rgba(0,0,0,0.6)]">
-          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2.5 px-3 py-2 sm:px-6">
-            <div className="flex items-center gap-2.5">
-              <OreButton
-                variant="ice"
-                size="sm"
-                onClick={() => setActiveTab('citadel')}
-                className="text-[10px] sm:text-xs"
-              >
-                <X className="h-3.5 w-3.5" />
-                Înapoi la Citadelă
-              </OreButton>
-              <button
-                type="button"
-                onClick={() => setActiveTab('citadel')}
-                className="hidden sm:flex items-center gap-2 pl-1"
-              >
-                <McCrest className="h-7 w-7" />
-                <span className="font-pixel text-sm font-bold text-white mc-text-shadow-sm">
-                  ICE<span className="text-[#55FFFF]">LEGENDS</span>
-                </span>
-              </button>
+  return (
+    <div className="min-h-screen bg-[#0C0E12] text-[#F8FAFC]">
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[72px] flex-col items-center justify-between border-r border-white/[0.07] bg-[#0C0E12] py-5 md:flex">
+        <div className="flex flex-col items-center gap-6">
+          <button
+            type="button"
+            onClick={() => handleSelectTab('home')}
+            className="transition-opacity hover:opacity-85"
+            aria-label="IceLegends SMP"
+            title="IceLegends SMP"
+          >
+            <BrandMark className="h-9 w-9" />
+          </button>
+
+          <nav className="flex flex-col items-center gap-2" aria-label="Navigare principală">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const active = currentTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleSelectTab(item.id)}
+                  title={item.label}
+                  aria-label={item.label}
+                  aria-current={active ? 'page' : undefined}
+                  className={`group relative flex h-11 w-11 items-center justify-center rounded-xl transition-colors ${
+                    active
+                      ? 'bg-[#1A1E28] text-[#F8FAFC]'
+                      : 'text-[#64748B] hover:bg-[#13161D] hover:text-[#CBD5E1]'
+                  }`}
+                >
+                  {active && (
+                    <span className="absolute -left-[14px] h-5 w-[3px] rounded-r-full bg-[#38BDF8]" />
+                  )}
+                  <Icon className={`h-[19px] w-[19px] ${active ? 'text-[#38BDF8]' : ''}`} />
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        <div
+          className="flex h-8 w-8 items-center justify-center rounded-full"
+          title={wsConnected ? 'Conexiune live activă' : 'Reconectare live...'}
+        >
+          <span
+            className={`h-2 w-2 rounded-full transition-colors ${
+              wsConnected ? 'bg-[#22C55E]' : 'bg-[#64748B]'
+            }`}
+          />
+        </div>
+      </aside>
+
+      <div className="flex min-h-screen flex-col pb-20 md:pb-0 md:pl-[72px]">
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-white/[0.07] bg-[#0C0E12]/85 px-4 backdrop-blur-md sm:px-6 lg:px-8">
+          <div className="flex min-w-0 items-center gap-3">
+            <BrandMark className="h-8 w-8 shrink-0 md:hidden" />
+            <span className="truncate font-display text-base font-semibold tracking-tight text-[#F8FAFC]">
+              {TAB_TITLES[currentTab]}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2 sm:gap-2.5">
+            <button
+              type="button"
+              onClick={handleCopyIp}
+              className="hidden items-center gap-2 rounded-full border border-white/[0.08] bg-[#13161D] px-3.5 py-1.5 font-mono text-xs text-[#E2E8F0] transition-colors hover:border-white/[0.16] hover:bg-[#1A1E28] sm:inline-flex"
+              title="Copiază adresa serverului"
+            >
+              <span>{serverIp}</span>
+              {copiedIp ? (
+                <Check className="h-3.5 w-3.5 text-[#22C55E]" />
+              ) : (
+                <Copy className="h-3.5 w-3.5 text-[#64748B]" />
+              )}
+            </button>
+
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-[#13161D] px-3 py-1.5 text-xs text-[#CBD5E1]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#22C55E]" />
+              <span className="font-mono tabular-nums">{onlineCount}</span>
+              <span className="hidden text-[#94A3B8] sm:inline">Online</span>
             </div>
 
-            <div className="flex items-center gap-2">
-              <div className="mc-panel-inset hidden sm:flex items-center gap-3 px-2.5 py-1">
-                <span className="flex items-center gap-1.5 text-xs font-bold text-[#FFFF55] num">
-                  <McCoinIcon className="h-4 w-4" />
-                  {formatGlaci(user.glaci)} <span className="font-pixel text-[9px] text-[#FFAA00]">G</span>
-                </span>
-                <span className="h-3.5 w-[2px] bg-[#2D3548]" aria-hidden="true" />
-                <span className="flex items-center gap-1.5 text-xs font-bold text-[#55FFFF] num">
-                  <McCrystalIcon className="h-4 w-4" />
-                  {formatGlaci(user.shards)}
-                </span>
-              </div>
-
-              <span
-                className={`inline-flex items-center gap-1 border-2 border-[#090B10] px-2 py-1 font-pixel text-[9px] font-bold uppercase ${
-                  wsConnected ? 'bg-[#0F2A1A] text-[#55FF55]' : 'bg-[#2C1216] text-[#FF5555]'
-                }`}
-              >
-                {wsConnected ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
-                <span className="hidden md:inline">{wsConnected ? 'LIVE' : 'OFF'}</span>
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-[#13161D] px-3 py-1.5 text-xs">
+              <Coins className="h-3.5 w-3.5 text-[#38BDF8]" />
+              <span className="font-mono font-medium tabular-nums text-[#F8FAFC]">
+                {formatNumber(user.coins)}
               </span>
+            </div>
 
+            <div className="ml-0.5 flex items-center gap-2 rounded-full border border-white/[0.08] bg-[#13161D] py-1 pl-1 pr-1.5 sm:pr-2">
+              <PlayerAvatar username={user.username} size={26} className="rounded-full" />
+              <span className="hidden max-w-[110px] truncate text-xs font-medium text-[#F8FAFC] lg:inline">
+                {user.username}
+              </span>
               <button
                 type="button"
-                onClick={() => setActiveTab('hud')}
-                className="hidden md:flex items-center"
-                title={user.displayName}
-              >
-                <McPlayerHead username={user.username} avatarUrl={user.avatarUrl} size={30} />
-              </button>
-
-              <OreButton
-                variant="stone"
-                size="sm"
                 onClick={handleLogout}
-                title="Ieșire"
-                aria-label="Ieșire"
+                title="Deconectare"
+                aria-label="Deconectare"
+                className="flex h-6 w-6 items-center justify-center rounded-full text-[#94A3B8] transition-colors hover:bg-[#1A1E28] hover:text-[#F8FAFC]"
               >
-                <LogOut className="h-3.5 w-3.5 text-[#FF5555]" />
-              </OreButton>
+                <LogOut className="h-3.5 w-3.5" />
+              </button>
             </div>
           </div>
         </header>
-      )}
 
-      {/* Main Content Area */}
-      <main
-        className={`relative z-10 mx-auto max-w-7xl px-3 sm:px-6 ${
-          activeTab === 'citadel' ? 'pt-3 sm:pt-4' : 'pt-5 sm:pt-6'
-        }`}
-      >
-        {activeTab === 'citadel' && (
-          <CitadelMap
-            user={user}
-            isStaff={isStaff}
-            wsConnected={wsConnected}
-            onNavigate={handleCitadelNavigate}
-            onUserUpdated={setUser}
-            onLogout={handleLogout}
-            onToast={pushToast}
-          />
-        )}
-        {activeTab === 'hud' && (
-          <HudPage
-            user={user}
-            onUserUpdated={setUser}
-            onNavigateVault={() => {
-              setMarketInitialSubTab('vault');
-              setActiveTab('market');
-            }}
-            onToast={pushToast}
-          />
-        )}
-        {activeTab === 'market' && (
-          <MarketPage
-            user={user}
-            initialSubTab={marketInitialSubTab}
-            onPurseUpdated={handlePurseUpdated}
-            onToast={pushToast}
-          />
-        )}
-        {activeTab === 'rpg' && (
-          <RpgPage
-            initialSubTab={rpgInitialSubTab}
-            onPurseUpdated={handlePurseUpdated}
-            onToast={pushToast}
-          />
-        )}
-        {activeTab === 'community' && (
-          <CommunityPage user={user} onUserUpdated={setUser} onToast={pushToast} />
-        )}
-        {activeTab === 'admin' && isStaff && <AdminPage user={user} onToast={pushToast} />}
-      </main>
+        <main className="mx-auto w-full max-w-[1180px] flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+          {currentTab === 'home' && (
+            <HomeView
+              user={user}
+              server={server}
+              copiedIp={copiedIp}
+              onCopyIp={handleCopyIp}
+              onUserUpdate={setUser}
+              onOpenVault={handleOpenVaultFromHome}
+              onNotify={notify}
+            />
+          )}
 
-      {/* Fixed Authentic Minecraft Survival Status Bars + XP Bar + IceSlot Hotbar */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex flex-col items-center px-2 pb-2.5 sm:pb-3">
-        <McHudStatusBars
-          level={user.level}
-          xp={user.xp}
-          xpNext={user.xpNext}
-          streakDays={user.streakDays}
-          muted={Boolean(user.mutedUntil)}
-          banned={Boolean(user.bannedUntil)}
-          className="pointer-events-auto mb-1.5"
-        />
+          {currentTab === 'market' && (
+            <MarketView
+              user={user}
+              vaultOpen={vaultOpen}
+              onVaultOpenChange={setVaultOpen}
+              onUserUpdate={setUser}
+              onNotify={notify}
+            />
+          )}
 
-        {/* IceSlot Hotbar */}
-        <nav className="mc-hotbar pointer-events-auto gap-1" aria-label="Hotbar principal">
-          {hotbarItems.map((item) => {
-            const active = activeTab === item.id;
-            return (
-              <IceSlot
-                key={item.id}
-                size="custom"
-                hotkey={item.keyNum}
-                item={item.icon}
-                label={item.label}
-                labelActive={active}
-                selected={active}
-                glint={active}
-                rarity={active ? 'frost' : undefined}
-                onClick={() => {
-                  if (item.id === 'market') setMarketInitialSubTab('exchange');
-                  if (item.id === 'rpg') setRpgInitialSubTab('extractors');
-                  setActiveTab(item.id);
-                }}
-                className="h-14 w-[52px] sm:h-[62px] sm:w-[74px]"
-                ariaLabel={`${item.label} [${item.keyNum}]`}
-                ariaCurrent={active ? 'page' : undefined}
-                title={`${item.label} [${item.keyNum}]`}
-              />
-            );
-          })}
-        </nav>
+          {currentTab === 'social' && (
+            <SocialView
+              user={user}
+              messages={messages}
+              chatLoading={chatLoading}
+              wsConnected={wsConnected}
+              onChatMessageAdded={handleChatMessageAdded}
+              onUserUpdate={setUser}
+              onNotify={notify}
+            />
+          )}
+
+          {currentTab === 'admin' && staff && <AdminView onNotify={notify} />}
+        </main>
       </div>
 
-      {/* Authentic Minecraft Advancement Toast Stack */}
-      <div className="fixed right-3 top-16 z-50 flex w-80 max-w-[calc(100vw-1.5rem)] flex-col gap-2">
-        {toasts.map((t) => {
-          const borderAccent =
-            t.tone === 'error'
-              ? 'border-[#FF5555]'
-              : t.tone === 'success'
-                ? 'border-[#55FF55]'
-                : 'border-[#55FFFF]';
-          const titleColor =
-            t.tone === 'error'
-              ? 'text-[#FF5555]'
-              : t.tone === 'success'
-                ? 'text-[#FFFF55]'
-                : 'text-[#55FFFF]';
-
+      <nav
+        className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-around border-t border-white/[0.08] bg-[#0C0E12]/95 px-2 py-2 backdrop-blur-md md:hidden"
+        aria-label="Navigare mobilă"
+      >
+        {navItems.map((item) => {
+          const Icon = item.icon;
+          const active = currentTab === item.id;
           return (
-            <div
-              key={t.id}
-              className={`mc-window flex items-start gap-2.5 border-2 p-3 ${borderAccent}`}
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => handleSelectTab(item.id)}
+              aria-current={active ? 'page' : undefined}
+              className={`flex flex-col items-center gap-1 rounded-xl px-4 py-1.5 text-[11px] font-medium transition-colors ${
+                active ? 'text-[#38BDF8]' : 'text-[#64748B]'
+              }`}
             >
-              <div className="mc-slot flex h-9 w-9 shrink-0 items-center justify-center">
-                {t.tone === 'error' ? (
-                  <McCommandBlockIcon className="h-6 w-6" />
-                ) : t.tone === 'success' ? (
-                  <McEmeraldIcon className="h-6 w-6" />
-                ) : (
-                  <McCrystalIcon className="h-6 w-6" />
-                )}
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className={`font-pixel text-[10px] font-bold uppercase mc-text-shadow-sm ${titleColor}`}>
-                  {t.title}
-                </p>
-                <p className="mt-0.5 text-xs leading-snug text-[#F1F5F9]">{t.body}</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setToasts((prev) => prev.filter((item) => item.id !== t.id))}
-                className="shrink-0 text-[#94A3B8] hover:text-white"
-                aria-label="Închide notificarea"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
+              <Icon className="h-[19px] w-[19px]" />
+              <span>{item.label}</span>
+            </button>
           );
         })}
-      </div>
+      </nav>
+
+      {toast && (
+        <div
+          key={toast.id}
+          role="status"
+          className={`fixed bottom-20 right-4 z-50 flex max-w-sm items-center gap-2.5 rounded-xl border px-4 py-3 text-xs font-medium shadow-[0_12px_32px_rgba(0,0,0,0.45)] backdrop-blur-md animate-panel-in md:bottom-6 md:right-6 ${
+            toast.tone === 'error'
+              ? 'border-red-400/25 bg-[#1C1416]/95 text-red-200'
+              : toast.tone === 'broadcast'
+                ? 'border-[#38BDF8]/35 bg-[#121923]/95 text-[#E0F2FE]'
+                : 'border-white/[0.12] bg-[#13161D]/95 text-[#F8FAFC]'
+          }`}
+        >
+          {toast.tone === 'broadcast' && <Radio className="h-3.5 w-3.5 shrink-0 text-[#38BDF8]" />}
+          <span className="leading-snug">{toast.message}</span>
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            className="ml-1 shrink-0 rounded p-0.5 text-[#94A3B8] hover:text-[#F8FAFC]"
+            aria-label="Închide notificarea"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
     </div>
   );
 }
-
-export default App;
