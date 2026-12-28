@@ -18,6 +18,7 @@ import {
   copyToClipboard,
   formatNumber,
   getStoredToken,
+  getWsUrl,
   isStaffRole,
   setStoredToken,
   setUnauthorizedHandler,
@@ -207,8 +208,7 @@ export function App() {
 
     const connect = () => {
       if (disposed) return;
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const wsUrl = `${protocol}//${window.location.host}/ws?token=${encodeURIComponent(token)}`;
+      const wsUrl = getWsUrl(token);
 
       try {
         socket = new WebSocket(wsUrl);
