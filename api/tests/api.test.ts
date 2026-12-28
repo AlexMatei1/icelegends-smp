@@ -117,6 +117,8 @@ describe('IceLegends SMP API', () => {
         coins: number;
         dailyClaimed: boolean;
         vaultCount: number;
+        rpgClass: string;
+        skillPoints: number;
       };
     }>('/api/auth/register', {
       method: 'POST',
@@ -128,6 +130,8 @@ describe('IceLegends SMP API', () => {
     assert.equal(reg.data.user.coins, 2500);
     assert.equal(reg.data.user.dailyClaimed, false);
     assert.equal(reg.data.user.vaultCount, 0);
+    assert.equal(reg.data.user.rpgClass, 'warden');
+    assert.equal(reg.data.user.skillPoints, 3);
     playerToken = reg.data.token;
 
     const dup = await api<{ error: string }>('/api/auth/register', {
@@ -152,6 +156,8 @@ describe('IceLegends SMP API', () => {
         xp: number;
         playtimeHours: number;
         clanName: string | null;
+        rpgClass: string;
+        skillPoints: number;
       };
     }>('/api/auth/login', {
       method: 'POST',
@@ -164,6 +170,8 @@ describe('IceLegends SMP API', () => {
     assert.equal(adminLogin.data.user.xp, 420);
     assert.equal(adminLogin.data.user.playtimeHours, 86);
     assert.equal(adminLogin.data.user.clanName, 'FrostGuard');
+    assert.equal(adminLogin.data.user.rpgClass, 'warden');
+    assert.equal(adminLogin.data.user.skillPoints, 5);
     adminToken = adminLogin.data.token;
 
     const unauthMe = await api<{ error: string }>('/api/me');
@@ -395,5 +403,192 @@ describe('IceLegends SMP API', () => {
     });
     assert.equal(badJson.status, 400);
     assert.ok(badJson.data.error.length > 0);
+  });
+
+  it('supports RPG profile, class switching, ability upgrades, and dungeon encounters', async () => {
+    assert.equal((await api('/api/rpg/profile')).status, 401);
+
+    type RpgProfile = {
+      rpgClass: string;
+      skillPoints: number;
+      stats: {
+        hp: number;
+        defense: number;
+        strength: number;
+        critChance: number;
+        mana: number;
+        speed: number;
+      };
+      classes: Array<{
+        id: string;
+        name: string;
+        abilities: Array<{
+          id: string;
+          name: string;
+          type: 'active' | 'passive';
+          manaCost: number;
+          cooldownSec: number;
+          rank: number;
+          maxRank: number;
+        }>;
+      }>;
+      collections: Array<{
+        id: string;
+        category: string;
+        current: number;
+        goal: number;
+        tier: number;
+        rewardText: string;
+      }>;
+      dungeons: Array<{
+        id: string;
+        name: string;
+        bossName: string;
+        recommendedLevel: number;
+        rewardCoins: number;
+        rewardXp: number;
+        activeRun: boolean;
+      }>;
+    };
+
+    const initial = await api<RpgProfile>('/api/rpg/profile', { token: playerToken });
+    assert.equal(initial.status, 200);
+    assert.equal(initial.data.rpgClass, 'warden');
+    assert.equal(initial.data.skillPoints, 3);
+    assert.equal(initial.data.classes.length, 5);
+    assert.ok(initial.data.classes.every((cls) => cls.abilities.length === 4));
+    assert.ok(initial.data.collections.length >= 4);
+    assert.ok(initial.data.dungeons.length >= 4);
+    assert.ok(initial.data.dungeons.every((d) => d.activeRun === false));
+
+    const badClass = await api<{ error: string }>('/api/rpg/class', {
+      method: 'POST',
+      token: playerToken,
+      body: { classId: 'necromancer' },
+    });
+    assert.equal(badClass.status, 400);
+
+    const switched = await api<{
+      ok: boolean;
+      rpgClass: string;
+      user: { rpgClass: string; skillPoints: number };
+    }>('/api/rpg/class', {
+      method: 'POST',
+      token: playerToken,
+      body: { classId: 'mage' },
+    });
+    assert.equal(switched.status, 200);
+    assert.equal(switched.data.ok, true);
+    assert.equal(switched.data.rpgClass, 'mage');
+    assert.equal(switched.data.user.rpgClass, 'mage');
+
+    const mageProfile = await api<RpgProfile>('/api/rpg/profile', { token: playerToken });
+    assert.equal(mageProfile.data.rpgClass, 'mage');
+    assert.ok(mageProfile.data.stats.mana > initial.data.stats.mana);
+
+    const missingAbility = await api<{ error: string }>('/api/rpg/abilities/upgrade', {
+      method: 'POST',
+      token: playerToken,
+      body: { abilityId: 'unknown-spell' },
+    });
+    assert.equal(missingAbility.status, 404);
+
+    for (let expectedRank = 2; expectedRank <= 4; expectedRank++) {
+      const upgraded = await api<{
+        ok: boolean;
+        abilityId: string;
+        newRank: number;
+        skillPoints: number;
+        user: { skillPoints: number };
+      }>('/api/rpg/abilities/upgrade', {
+        method: 'POST',
+        token: playerToken,
+        body: { abilityId: 'ice-lance' },
+      });
+      assert.equal(upgraded.status, 200);
+      assert.equal(upgraded.data.ok, true);
+      assert.equal(upgraded.data.abilityId, 'ice-lance');
+      assert.equal(upgraded.data.newRank, expectedRank);
+      assert.equal(upgraded.data.skillPoints, 4 - expectedRank);
+      assert.equal(upgraded.data.user.skillPoints, 4 - expectedRank);
+    }
+
+    const noPoints = await api<{ error: string }>('/api/rpg/abilities/upgrade', {
+      method: 'POST',
+      token: playerToken,
+      body: { abilityId: 'ice-lance' },
+    });
+    assert.equal(noPoints.status, 400);
+
+    // Admin has 5 skill points: upgrade frost-bulwark from rank 1 to max rank 5, then verify cap
+    for (let expectedRank = 2; expectedRank <= 5; expectedRank++) {
+      const adminUpgrade = await api<{ ok: boolean; newRank: number; skillPoints: number }>(
+        '/api/rpg/abilities/upgrade',
+        {
+          method: 'POST',
+          token: adminToken,
+          body: { abilityId: 'frost-bulwark' },
+        },
+      );
+      assert.equal(adminUpgrade.status, 200);
+      assert.equal(adminUpgrade.data.newRank, expectedRank);
+    }
+    const maxRank = await api<{ error: string }>('/api/rpg/abilities/upgrade', {
+      method: 'POST',
+      token: adminToken,
+      body: { abilityId: 'frost-bulwark' },
+    });
+    assert.equal(maxRank.status, 400);
+
+    const missingDungeon = await api<{ error: string }>('/api/rpg/dungeons/enter', {
+      method: 'POST',
+      token: playerToken,
+      body: { dungeonId: 'nonexistent-dungeon' },
+    });
+    assert.equal(missingDungeon.status, 404);
+
+    const beforeDungeon = await api<{ user: { coins: number; xp: number; vaultCount: number } }>(
+      '/api/me',
+      { token: playerToken },
+    );
+    const dungeonRes = await api<{
+      ok: boolean;
+      rewardCoins: number;
+      rewardXp: number;
+      lootItem: string;
+      user: { coins: number; xp: number; vaultCount: number };
+    }>('/api/rpg/dungeons/enter', {
+      method: 'POST',
+      token: playerToken,
+      body: { dungeonId: 'frost-cavern' },
+    });
+    assert.equal(dungeonRes.status, 200);
+    assert.equal(dungeonRes.data.ok, true);
+    assert.ok(dungeonRes.data.rewardCoins > 0);
+    assert.ok(dungeonRes.data.rewardXp > 0);
+    assert.ok(dungeonRes.data.lootItem.length > 0);
+    assert.equal(
+      dungeonRes.data.user.coins,
+      beforeDungeon.data.user.coins + dungeonRes.data.rewardCoins,
+    );
+    assert.equal(dungeonRes.data.user.xp, beforeDungeon.data.user.xp + dungeonRes.data.rewardXp);
+    assert.equal(dungeonRes.data.user.vaultCount, beforeDungeon.data.user.vaultCount + 1);
+
+    const vaultAfterDungeon = await api<{ items: Array<{ itemName: string }> }>('/api/vault', {
+      token: playerToken,
+    });
+    assert.equal(vaultAfterDungeon.status, 200);
+    assert.equal(vaultAfterDungeon.data.items[0]?.itemName, dungeonRes.data.lootItem);
+
+    const afterProfile = await api<RpgProfile>('/api/rpg/profile', { token: playerToken });
+    const iceLance = afterProfile.data.classes
+      .find((c) => c.id === 'mage')
+      ?.abilities.find((a) => a.id === 'ice-lance');
+    assert.equal(iceLance?.rank, 4);
+
+    const combatCol = afterProfile.data.collections.find((c) => c.id === 'combat-dungeons');
+    assert.equal(combatCol?.current, 1);
+    const frostCavern = afterProfile.data.dungeons.find((d) => d.id === 'frost-cavern');
+    assert.equal(frostCavern?.activeRun, true);
   });
 });

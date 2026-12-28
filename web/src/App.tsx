@@ -9,6 +9,7 @@ import {
   Radio,
   Shield,
   ShoppingBag,
+  Swords,
   Users,
   X,
 } from 'lucide-react';
@@ -30,9 +31,10 @@ import { AuthView, BrandMark } from './components/AuthView';
 import { HomeView } from './components/HomeView';
 import { MarketView } from './components/MarketView';
 import { PlayerAvatar } from './components/PlayerAvatar';
+import { RpgView } from './components/RpgView';
 import { SocialView } from './components/SocialView';
 
-type NavTab = 'home' | 'market' | 'social' | 'admin';
+type NavTab = 'home' | 'rpg' | 'market' | 'social' | 'admin';
 
 interface ToastState {
   id: number;
@@ -42,6 +44,7 @@ interface ToastState {
 
 const TAB_TITLES: Record<NavTab, string> = {
   home: 'Acasă',
+  rpg: 'RPG & Dungeons',
   market: 'Piață',
   social: 'Social',
   admin: 'Staff Console',
@@ -319,6 +322,7 @@ export function App() {
 
   const navItems: { id: NavTab; label: string; icon: typeof Home }[] = [
     { id: 'home', label: 'Acasă', icon: Home },
+    { id: 'rpg', label: 'RPG', icon: Swords },
     { id: 'market', label: 'Piață', icon: ShoppingBag },
     { id: 'social', label: 'Social', icon: Users },
     ...(staff ? [{ id: 'admin' as const, label: 'Admin', icon: Shield }] : []),
@@ -449,6 +453,15 @@ export function App() {
             />
           )}
 
+          {currentTab === 'rpg' && (
+            <RpgView
+              user={user}
+              onUserUpdate={setUser}
+              onOpenVault={handleOpenVaultFromHome}
+              onNotify={notify}
+            />
+          )}
+
           {currentTab === 'market' && (
             <MarketView
               user={user}
@@ -488,7 +501,7 @@ export function App() {
               type="button"
               onClick={() => handleSelectTab(item.id)}
               aria-current={active ? 'page' : undefined}
-              className={`flex flex-col items-center gap-1 rounded-xl px-4 py-1.5 text-[11px] font-medium transition-colors ${
+              className={`flex flex-col items-center gap-1 rounded-xl px-2.5 py-1.5 text-[11px] font-medium whitespace-nowrap transition-colors sm:px-4 ${
                 active ? 'text-[#38BDF8]' : 'text-[#64748B]'
               }`}
             >

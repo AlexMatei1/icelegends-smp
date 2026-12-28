@@ -4,11 +4,18 @@ import { Router, type Response } from 'express';
 import { z } from 'zod';
 import type { AuthenticatedRequest, AuthService } from './auth.js';
 import {
+  getRpgAbilityById,
+  getRpgClassById,
+  getRpgDungeonById,
+  getRpgProfileForUser,
   getUserById,
   isUniqueConstraintError,
   logActivity,
+  pickDungeonLoot,
+  RPG_CLASS_IDS,
   todayUtc,
   withTransaction,
+  XP_PER_LEVEL,
   type ActivityDto,
   type AdminPlayerDto,
   type BountyDto,
@@ -130,6 +137,28 @@ const consoleSchema = z.object({
     .max(200, 'Comanda poate avea maximum 200 de caractere.'),
 });
 
+const rpgClassSchema = z.object({
+  classId: z.enum(RPG_CLASS_IDS, {
+    errorMap: () => ({ message: 'Clasa RPG selectată este invalidă.' }),
+  }),
+});
+
+const upgradeAbilitySchema = z.object({
+  abilityId: z
+    .string({ required_error: 'ID-ul abilității este obligatoriu.' })
+    .trim()
+    .min(1, 'ID-ul abilității este obligatoriu.')
+    .max(64, 'ID-ul abilității este invalid.'),
+});
+
+const enterDungeonSchema = z.object({
+  dungeonId: z
+    .string({ required_error: 'ID-ul temniței este obligatoriu.' })
+    .trim()
+    .min(1, 'ID-ul temniței este obligatoriu.')
+    .max(64, 'ID-ul temniței este invalid.'),
+});
+
 function parseBody<T>(schema: z.ZodType<T>, body: unknown, res: Response): T | null {
   const result = schema.safeParse(body);
   if (!result.success) {
@@ -177,8 +206,8 @@ export function createRouter({ db, auth, rcon, broadcastWs }: RouterDeps): Route
       userId = withTransaction(db, () => {
         const result = db
           .prepare(
-            `INSERT INTO users (username, password_hash, role, coins, level, xp, playtime_hours, online, created_at)
-             VALUES (?, ?, 'player', 2500, 1, 0, 0, 1, ?)`,
+            `INSERT INTO users (username, password_hash, role, coins, level, xp, playtime_hours, online, rpg_class, skill_points, created_at)
+             VALUES (?, ?, 'player', 2500, 1, 0, 0, 1, 'warden', 3, ?)`,
           )
           .run(data.username, passwordHash, now);
         logActivity(db, `${data.username} s-a alăturat IceLegends SMP.`);
@@ -657,6 +686,218 @@ export function createRouter({ db, auth, rcon, broadcastWs }: RouterDeps): Route
 
     const user = getUserById(db, authUser.id);
     res.status(201).json({ ok: true, bounty, user });
+  });
+
+  router.get('/rpg/profile', auth.requireAuth, (req: AuthenticatedRequest, res) => {
+    const authUser = req.authUser;
+    if (!authUser) {
+      res.status(401).json({ error: 'Autentificare necesară.' });
+      return;
+    }
+
+    res.json(getRpgProfileForUser(db, authUser));
+  });
+
+  router.post('/rpg/class', auth.requireAuth, (req: AuthenticatedRequest, res) => {
+    const authUser = req.authUser;
+    if (!authUser) {
+      res.status(401).json({ error: 'Autentificare necesară.' });
+      return;
+    }
+
+    const data = parseBody(rpgClassSchema, req.body, res);
+    if (!data) return;
+
+    const classDef = getRpgClassById(data.classId);
+
+    try {
+      withTransaction(db, () => {
+        const update = db
+          .prepare('UPDATE users SET rpg_class = ? WHERE id = ?')
+          .run(data.classId, authUser.id);
+        if (Number(update.changes) === 0) {
+          throw new HttpError(401, 'Contul nu mai există.');
+        }
+        logActivity(db, `${authUser.username} a ales clasa ${classDef.name}.`);
+      });
+    } catch (err) {
+      if (err instanceof HttpError) {
+        res.status(err.status).json({ error: err.message });
+        return;
+      }
+      throw err;
+    }
+
+    const user = getUserById(db, authUser.id);
+    if (!user) {
+      res.status(500).json({ error: 'Nu am putut încărca profilul actualizat.' });
+      return;
+    }
+
+    res.json({ ok: true, user, rpgClass: user.rpgClass });
+  });
+
+  router.post('/rpg/abilities/upgrade', auth.requireAuth, (req: AuthenticatedRequest, res) => {
+    const authUser = req.authUser;
+    if (!authUser) {
+      res.status(401).json({ error: 'Autentificare necesară.' });
+      return;
+    }
+
+    const data = parseBody(upgradeAbilitySchema, req.body, res);
+    if (!data) return;
+
+    const entry = getRpgAbilityById(data.abilityId);
+    if (!entry) {
+      res.status(404).json({ error: 'Abilitatea selectată nu există.' });
+      return;
+    }
+
+    let newRank = 1;
+    try {
+      newRank = withTransaction(db, () => {
+        const rankRow = db
+          .prepare('SELECT rank FROM user_abilities WHERE user_id = ? AND ability_id = ?')
+          .get(authUser.id, entry.ability.id) as { rank: number } | undefined;
+        const currentRank = rankRow?.rank ?? 1;
+
+        if (currentRank >= entry.ability.maxRank) {
+          throw new HttpError(
+            400,
+            `Abilitatea ${entry.ability.name} a atins deja rangul maxim (${entry.ability.maxRank}).`,
+          );
+        }
+
+        const deduct = db
+          .prepare('UPDATE users SET skill_points = skill_points - 1 WHERE id = ? AND skill_points >= 1')
+          .run(authUser.id);
+        if (Number(deduct.changes) === 0) {
+          throw new HttpError(400, 'Nu ai suficiente puncte de abilitate.');
+        }
+
+        const nextRank = currentRank + 1;
+        db.prepare(
+          `INSERT INTO user_abilities (user_id, ability_id, rank)
+           VALUES (?, ?, ?)
+           ON CONFLICT(user_id, ability_id) DO UPDATE SET rank = excluded.rank`,
+        ).run(authUser.id, entry.ability.id, nextRank);
+
+        logActivity(
+          db,
+          `${authUser.username} a îmbunătățit ${entry.ability.name} la rangul ${nextRank}.`,
+        );
+
+        return nextRank;
+      });
+    } catch (err) {
+      if (err instanceof HttpError) {
+        res.status(err.status).json({ error: err.message });
+        return;
+      }
+      throw err;
+    }
+
+    const user = getUserById(db, authUser.id);
+    if (!user) {
+      res.status(500).json({ error: 'Nu am putut încărca profilul actualizat.' });
+      return;
+    }
+
+    res.json({
+      ok: true,
+      abilityId: entry.ability.id,
+      newRank,
+      skillPoints: user.skillPoints,
+      user,
+    });
+  });
+
+  router.post('/rpg/dungeons/enter', auth.requireAuth, (req: AuthenticatedRequest, res) => {
+    const authUser = req.authUser;
+    if (!authUser) {
+      res.status(401).json({ error: 'Autentificare necesară.' });
+      return;
+    }
+
+    const data = parseBody(enterDungeonSchema, req.body, res);
+    if (!data) return;
+
+    const dungeon = getRpgDungeonById(data.dungeonId);
+    if (!dungeon) {
+      res.status(404).json({ error: 'Temnița selectată nu există.' });
+      return;
+    }
+
+    const loot = pickDungeonLoot(dungeon);
+    const now = new Date().toISOString();
+
+    try {
+      withTransaction(db, () => {
+        const current = db
+          .prepare('SELECT xp FROM users WHERE id = ?')
+          .get(authUser.id) as { xp: number } | undefined;
+        if (!current) {
+          throw new HttpError(401, 'Contul nu mai există.');
+        }
+
+        const levelGain =
+          Math.floor((current.xp + dungeon.rewardXp) / XP_PER_LEVEL) -
+          Math.floor(current.xp / XP_PER_LEVEL);
+
+        db.prepare(
+          `UPDATE users
+           SET coins = coins + ?, xp = xp + ?, level = level + ?, skill_points = skill_points + ?
+           WHERE id = ?`,
+        ).run(dungeon.rewardCoins, dungeon.rewardXp, levelGain, levelGain, authUser.id);
+
+        db.prepare(
+          `INSERT INTO vault_items (user_id, item_name, rarity, mc_item, quantity, claimed, created_at)
+           VALUES (?, ?, ?, ?, 1, 0, ?)`,
+        ).run(authUser.id, loot.name, loot.rarity, loot.mcItem, now);
+
+        db.prepare(
+          "UPDATE user_dungeons SET status = 'completed' WHERE user_id = ? AND dungeon_id = ? AND status = 'active'",
+        ).run(authUser.id, dungeon.id);
+
+        db.prepare(
+          `INSERT INTO user_dungeons (user_id, dungeon_id, status, loot_item, reward_coins, reward_xp, created_at)
+           VALUES (?, ?, 'active', ?, ?, ?, ?)`,
+        ).run(authUser.id, dungeon.id, loot.name, dungeon.rewardCoins, dungeon.rewardXp, now);
+
+        const upsertCollection = db.prepare(
+          `INSERT INTO user_collections (user_id, collection_id, current)
+           VALUES (?, ?, 1)
+           ON CONFLICT(user_id, collection_id) DO UPDATE SET current = current + 1`,
+        );
+        upsertCollection.run(authUser.id, 'combat-dungeons');
+        upsertCollection.run(authUser.id, 'combat-bosses');
+
+        logActivity(
+          db,
+          `${authUser.username} a intrat în ${dungeon.name} (${dungeon.bossName}) și a obținut ${loot.name}.`,
+        );
+      });
+    } catch (err) {
+      if (err instanceof HttpError) {
+        res.status(err.status).json({ error: err.message });
+        return;
+      }
+      throw err;
+    }
+
+    const user = getUserById(db, authUser.id);
+    if (!user) {
+      res.status(500).json({ error: 'Nu am putut încărca profilul actualizat.' });
+      return;
+    }
+
+    res.json({
+      ok: true,
+      rewardCoins: dungeon.rewardCoins,
+      rewardXp: dungeon.rewardXp,
+      lootItem: loot.name,
+      user,
+    });
   });
 
   router.get('/admin/stats', auth.requireAuth, auth.requireRole('mod'), (_req, res) => {

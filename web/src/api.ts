@@ -1,4 +1,6 @@
 export type UserRole = 'player' | 'mod' | 'admin' | 'owner';
+export type RpgClassId = 'warden' | 'berserker' | 'mage' | 'ranger' | 'alchemist';
+export type RpgAbilityType = 'active' | 'passive';
 
 export interface User {
   id: string | number;
@@ -12,6 +14,88 @@ export interface User {
   online: boolean;
   clanName: string | null;
   vaultCount: number;
+  rpgClass: RpgClassId;
+  skillPoints: number;
+}
+
+export interface RpgStats {
+  hp: number;
+  defense: number;
+  strength: number;
+  critChance: number;
+  mana: number;
+  speed: number;
+}
+
+export interface RpgAbility {
+  id: string;
+  name: string;
+  type: RpgAbilityType;
+  manaCost: number;
+  cooldownSec: number;
+  description: string;
+  maxRank: number;
+  rank: number;
+}
+
+export interface RpgClassDef {
+  id: RpgClassId;
+  name: string;
+  role: string;
+  description: string;
+  baseStats: RpgStats;
+  abilities: RpgAbility[];
+}
+
+export interface RpgCollection {
+  id: string;
+  name: string;
+  category: string;
+  current: number;
+  goal: number;
+  tier: number;
+  rewardText: string;
+}
+
+export interface RpgDungeon {
+  id: string;
+  name: string;
+  bossName: string;
+  recommendedLevel: number;
+  rewardCoins: number;
+  rewardXp: number;
+  activeRun: boolean;
+}
+
+export interface RpgProfile {
+  rpgClass: RpgClassId;
+  skillPoints: number;
+  stats: RpgStats;
+  classes: RpgClassDef[];
+  collections: RpgCollection[];
+  dungeons: RpgDungeon[];
+}
+
+export interface RpgClassResponse {
+  ok: boolean;
+  user: User;
+  rpgClass: RpgClassId;
+}
+
+export interface RpgUpgradeAbilityResponse {
+  ok: boolean;
+  abilityId: string;
+  newRank: number;
+  skillPoints: number;
+  user: User;
+}
+
+export interface RpgEnterDungeonResponse {
+  ok: boolean;
+  rewardCoins: number;
+  rewardXp: number;
+  lootItem: string;
+  user: User;
 }
 
 export interface ActivityEntry {
@@ -293,6 +377,31 @@ export const api = {
     return request<{ ok: boolean; output: string }>('/api/admin/console', {
       method: 'POST',
       body: { command },
+    });
+  },
+
+  getRpgProfile() {
+    return request<RpgProfile>('/api/rpg/profile');
+  },
+
+  selectRpgClass(classId: RpgClassId) {
+    return request<RpgClassResponse>('/api/rpg/class', {
+      method: 'POST',
+      body: { classId },
+    });
+  },
+
+  upgradeAbility(abilityId: string) {
+    return request<RpgUpgradeAbilityResponse>('/api/rpg/abilities/upgrade', {
+      method: 'POST',
+      body: { abilityId },
+    });
+  },
+
+  enterDungeon(dungeonId: string) {
+    return request<RpgEnterDungeonResponse>('/api/rpg/dungeons/enter', {
+      method: 'POST',
+      body: { dungeonId },
     });
   },
 };
