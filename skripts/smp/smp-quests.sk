@@ -202,7 +202,7 @@ function addContractProgress(p: player, qtype: text, amount: number):
 
 on death:
     if attacker is a player:
-        if world of attacker is not world "world":
+        if world of attacker is not world "world" or world "world_nether" or world "world_the_end":
             stop
         if victim is a zombie:
             addContractProgress(attacker, "kill_zombie", 1)
@@ -230,7 +230,9 @@ on death:
 # ── Tracking mine events ────────────────────────────────────────
 
 on mine:
-    if world of player is not world "world":
+    if world of player is not world "world" or world "world_nether" or world "world_the_end":
+        stop
+    if metadata value "icl_placed" of event-block is true:
         stop
     set {_t} to type of event-block
     if {_t} is iron ore:
@@ -291,9 +293,11 @@ every 30 seconds:
         if world of loop-player is world "world":
             set {_uuid} to "%loop-player's uuid%"
             if {contract::travel_loc::%{_uuid}%} is set:
-                set {_dist} to floor(distance between loop-player's location and {contract::travel_loc::%{_uuid}%})
-                if {_dist} > 10:
-                    addContractProgress(loop-player, "travel", {_dist})
+                if world of loop-player is world of {contract::travel_loc::%{_uuid}%}:
+                    set {_dist} to floor(distance between loop-player's location and {contract::travel_loc::%{_uuid}%})
+                    if {_dist} > 10:
+                        if {_dist} <= 450:
+                            addContractProgress(loop-player, "travel", {_dist})
             set {contract::travel_loc::%{_uuid}%} to loop-player's location
 
 # ── RCON commands pentru panel (date live) ────────────────────

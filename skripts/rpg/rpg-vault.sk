@@ -1,0 +1,49 @@
+# ============================================================
+# IceLegends SMP RPG (v3) — Seiful Personal (/claim) & Legare Cont (/registerweb)
+# Permite jucătorilor să cumpere/colecteze de pe iPhone/Web offline și să revendice în joc!
+# ============================================================
+
+options:
+    PREFIX: &8[&bSeif&8]
+
+command /registerweb:
+    description: Generează un cod de 6 cifre pentru a-ți lega contul cu iPhone App / Web Panel.
+    trigger:
+        set {_code} to random integer between 100000 and 999999
+        set {weblink::code::%player's uuid%} to {_code}
+        set {weblink::ts::%player's uuid%} to floor(unix timestamp of now)
+        send colored "" to player
+        send colored "{@PREFIX} &fCodul tău IceLegends ID (valabil 10 min): &b&l%{_code}%" to player
+        send colored "{@PREFIX} &7Introdu codul în aplicația &biPhone &7sau pe &bmc.ice4legends.com&7." to player
+        send colored "" to player
+        log "[ICELEGENDS_LINK_CODE] %player's uuid% %player's name% %{_code}%"
+
+# ── Comandă RCON apelată de API v3 pentru a pune iteme în Seiful jucătorului ──
+command /icl_vault_queue <text> <text> <integer>:
+    trigger:
+        if sender is a player:
+            send "&cComandă rezervată consolei." to sender
+            stop
+        add "%arg-2%|%arg-3%" to {vault::pending::%arg-1%::*}
+        set {_p} to arg-1 parsed as offline player
+        if {_p} is online:
+            send colored "{@PREFIX} &aAi primit &f%arg-3%x %arg-2% &aîn Seif! Scrie &b/claim &apentru a le ridica." to {_p}
+
+command /claim:
+    aliases: /seif, /vault
+    description: Ridică itemele cumpărate din aplicația de iPhone sau Web Panel.
+    trigger:
+        set {_n} to player's name
+        if size of {vault::pending::%{_n}%::*} is 0:
+            send colored "{@PREFIX} &7Seiful tău este gol. Cumpără de pe &bPiața de Gheață &7sau colectează &bExtractoarele&7!" to player
+            stop
+        set {_count} to 0
+        loop {vault::pending::%{_n}%::*}:
+            set {_parts::*} to loop-value split at "|"
+            set {_mat} to {_parts::1}
+            set {_qty} to {_parts::2} parsed as integer
+            execute console command "give %{_n}% minecraft:%{_mat}% %{_qty}%"
+            add 1 to {_count}
+        delete {vault::pending::%{_n}%::*}
+        send colored "{@PREFIX} &aAi ridicat &f%{_count}% pachete &adin Seiful Personal!" to player
+        log "[ICELEGENDS_VAULT_CLAIMED] %{_n}% %{_count}%"

@@ -14,10 +14,15 @@ on join:
     set {_last} to {daily::last::%{_uuid}%} ? 0
     if {_today} > {_last}:
         set {daily::last::%{_uuid}%} to {_today}
-        set {daily::streak::%{_uuid}%} to ({daily::streak::%{_uuid}%} ? 0) + 1
+        if {_today} - {_last} is 1:
+            set {daily::streak::%{_uuid}%} to ({daily::streak::%{_uuid}%} ? 0) + 1
+        else:
+            set {daily::streak::%{_uuid}%} to 1
         set {_streak} to {daily::streak::%{_uuid}%}
-        # Bonus coins pentru streak (max 5x)
+        # Bonus coins pentru streak (max 5x, +100 extra la streak 7+)
         set {_bonus} to min({_streak}, 5) * {@DAILY_COINS}
+        if {_streak} >= 7:
+            add 100 to {_bonus}
         add {_bonus} to player's balance
         wait 30 ticks
         send colored "" to player

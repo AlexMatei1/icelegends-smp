@@ -1,0 +1,23 @@
+# ============================================================
+# IceLegends SMP RPG (v3) — Consiliul de Gheață (Decrete Arhonte & Evenimente)
+# Apelat din Admin Command Center sau la finalul alegerilor săptămânale.
+# ============================================================
+
+options:
+    PREFIX: &8[&6Arhonte&8]
+
+command /icl_event_set <text> <text>:
+    trigger:
+        if sender is a player:
+            send "&cComandă rezervată consolei." to sender
+            stop
+        if arg-1 is "xp_mult":
+            set {rpg::xp_mult} to arg-2 parsed as number
+            broadcast colored "{@PREFIX} &fMultiplicatorul XP Elemente este acum &b&l%arg-2%x&f!"
+        else if arg-1 is "mining_fiesta":
+            if arg-2 is "on":
+                set {rpg::mining_fiesta} to true
+                broadcast colored "{@PREFIX} &a⛏ Febra Mineritului a ÎNCEPUT! Double drops active!"
+            else:
+                set {rpg::mining_fiesta} to false
+                broadcast colored "{@PREFIX} &7Febra Mineritului s-a încheiat."

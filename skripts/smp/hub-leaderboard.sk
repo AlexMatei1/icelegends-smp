@@ -102,14 +102,11 @@ function updateLeaderboard():
     if {_b5} is not set:
         set {_b5} to 0
 
-    if all players is empty:
-        stop
-    set {_exec} to a random player out of all players
-    make {_exec} execute command "dh line edit {@LB_HOLOGRAM} {@LB_PAGE} 3 %lbLine(1, {_n1}, {_b1})%"
-    make {_exec} execute command "dh line edit {@LB_HOLOGRAM} {@LB_PAGE} 4 %lbLine(2, {_n2}, {_b2})%"
-    make {_exec} execute command "dh line edit {@LB_HOLOGRAM} {@LB_PAGE} 5 %lbLine(3, {_n3}, {_b3})%"
-    make {_exec} execute command "dh line edit {@LB_HOLOGRAM} {@LB_PAGE} 6 %lbLine(4, {_n4}, {_b4})%"
-    make {_exec} execute command "dh line edit {@LB_HOLOGRAM} {@LB_PAGE} 7 %lbLine(5, {_n5}, {_b5})%"
+    execute console command "dh line edit {@LB_HOLOGRAM} {@LB_PAGE} 3 %lbLine(1, {_n1}, {_b1})%"
+    execute console command "dh line edit {@LB_HOLOGRAM} {@LB_PAGE} 4 %lbLine(2, {_n2}, {_b2})%"
+    execute console command "dh line edit {@LB_HOLOGRAM} {@LB_PAGE} 5 %lbLine(3, {_n3}, {_b3})%"
+    execute console command "dh line edit {@LB_HOLOGRAM} {@LB_PAGE} 6 %lbLine(4, {_n4}, {_b4})%"
+    execute console command "dh line edit {@LB_HOLOGRAM} {@LB_PAGE} 7 %lbLine(5, {_n5}, {_b5})%"
 
 # ─────────────────────────────────────────────────────────────
 #  SCHEDULARE

@@ -157,9 +157,9 @@ on drop:
 function tileItem(cx: number, cz: number, w: text, viewer: player) :: item:
     set {_key} to ckDirect({_cx}, {_cz}, {_w})
     set {_owner} to {claim::chunk::%{_key}%::owner}
-    set {_vUUID} to "%{viewer}'s uuid%"
-    set {_vCX} to floor(x-coordinate of {viewer}'s location / 16)
-    set {_vCZ} to floor(z-coordinate of {viewer}'s location / 16)
+    set {_vUUID} to "%{_viewer}'s uuid%"
+    set {_vCX} to floor(x-coordinate of {_viewer}'s location / 16)
+    set {_vCZ} to floor(z-coordinate of {_viewer}'s location / 16)
     if {_cx} is {_vCX}:
         if {_cz} is {_vCZ}:
             set {_i} to gold block named colored "&e&l★ TU ESTI AICI"
@@ -178,7 +178,7 @@ function tileItem(cx: number, cz: number, w: text, viewer: player) :: item:
         set lore of {_i} to colored {_pvpStr} and colored "&8» Click = Elibereaza"
         return {_i}
     loop {claim::chunk::%{_key}%::trusted::*}:
-        if loop-value is {viewer}'s name:
+        if loop-value is {_viewer}'s name:
             set {_i} to cyan stained glass pane named colored "&b■ Trusted &8(%{_cx}%, %{_cz}%)"
             set lore of {_i} to colored "&7Proprietar: &f%{claim::chunk::%{_key}%::owner_name}%" and colored "&7Poti construi aici"
             return {_i}

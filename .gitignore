@@ -6,40 +6,35 @@
 .env
 *.env
 *.env.local
-.env.production
-forwarding.secret
+*.env.production
+!.env.example
 
 # ── Server runtime data (worlds, player data, logs) ─────────
-# These directories are gigabytes of live server state
 data/
 mysql-data/
+shared/
 backups/
-/opt/mc-backups/
-
-# ── Server JARs and per-server runtime ──────────────────────
-servers/*/data/
-servers/*/plugins/*.jar
-servers/*/libraries/
-servers/*/logs/
-servers/*/cache/
-servers/*/versions/
-servers/*/*.jar
-mc-complete/
 worlds/
+*.db
+*.sqlite
+*.sqlite3
 
-# ── Velocity proxy runtime ──────────────────────────────────
-velocity/*.jar
-velocity/logs/
-velocity/plugins/bStats/
-velocity/plugins/*.jar
-velocity/.results.env
-
-# ── Flutter / Dart ──────────────────────────────────────────
+# ── Flutter / Dart / iOS (Xcode) ────────────────────────────
 app/build/
 app/.dart_tool/
 app/.flutter-plugins
 app/.flutter-plugins-dependencies
 app/flutter_export_environment.sh
+app/ios/Pods/
+app/ios/.symlinks/
+app/ios/Flutter/Flutter.framework
+app/ios/Flutter/Flutter.podspec
+app/ios/Flutter/Generated.xcconfig
+app/ios/Flutter/ephemeral/
+app/ios/Flutter/flutter_export_environment.sh
+app/ios/Runner/GeneratedPluginRegistrant.*
+*.xcuserdata/
+*.xcworkspace/xcuserdata/
 **/.dart_tool/
 .pub-cache/
 
@@ -47,24 +42,23 @@ app/flutter_export_environment.sh
 panel/node_modules/
 panel/data/
 
-# ── Logs ────────────────────────────────────────────────────
+# ── Logs & Archives ─────────────────────────────────────────
 *.log
-bootstrap.log
-/var/log/mc-*.log
-
-# ── Archives (too large for git) ────────────────────────────
 *.tar.gz
 *.zip
 
-# ── Claude AI session memory ────────────────────────────────
-.claude/
-
-# ── OS metadata ─────────────────────────────────────────────
+# ── OS & IDE ────────────────────────────────────────────────
 .DS_Store
 Thumbs.db
-
-# ── IDE ─────────────────────────────────────────────────────
 .idea/
 .vscode/
 *.swp
 *.swo
+.claude/
+
+# v3 API & Web
+api/node_modules/
+api/dist/
+api/data/
+web/node_modules/
+web/dist/
