@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: icelegends-api
+    runtime: node
+    rootDir: api
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "4000"
+      - key: DB_PATH
+        value: /var/data/icelegends.sqlite
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CORS_ORIGINS
+        value: https://mc.ice4legends.com,https://ice4legends.com
+    disk:
+      name: icelegends-sqlite
+      mountPath: /var/data
+      sizeGB: 1
