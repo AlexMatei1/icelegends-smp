@@ -12,7 +12,7 @@
 # ── Server runtime data (worlds, player data, logs) ─────────
 data/
 mysql-data/
-shared/
+/shared/
 backups/
 worlds/
 *.db
