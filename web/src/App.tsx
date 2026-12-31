@@ -1,55 +1,234 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentType } from 'react';
 import {
+  Archive,
+  Award,
+  BookOpen,
+  CalendarDays,
   Check,
   Coins,
   Copy,
+  Crown,
+  Flame,
+  Gavel,
+  Gift,
+  GitBranch,
+  Hammer,
   Home,
+  Landmark,
   Loader2,
   LogOut,
+  Map as MapIcon,
+  MapPin,
+  Menu,
+  MessageSquare,
+  Package,
+  PanelLeftClose,
+  PanelLeftOpen,
   Radio,
+  ScrollText,
+  Settings,
   Shield,
   ShoppingBag,
+  Skull,
   Swords,
+  Trophy,
+  User as UserIcon,
   Users,
   X,
 } from 'lucide-react';
 import {
   api,
   copyToClipboard,
-  formatNumber,
   getStoredToken,
   getWsUrl,
   isStaffRole,
   setStoredToken,
   setUnauthorizedHandler,
+  type BootstrapResponse,
   type ChatMessage,
   type ServerInfo,
   type User,
   type WsEvent,
 } from './api';
+import { formatGalbeni, formatNumber } from './utils/format';
 import { AdminView } from './components/AdminView';
+import {
+  AchievementsView,
+  BestiaryView,
+  DungeonsView,
+  ProfessionsView,
+  QuestsView,
+  RewardsCosmeticsView,
+} from './components/AdventureViews';
 import { AuthView, BrandMark } from './components/AuthView';
 import { HomeView } from './components/HomeView';
 import { MarketView } from './components/MarketView';
 import { PlayerAvatar } from './components/PlayerAvatar';
 import { RpgView } from './components/RpgView';
 import { SocialView } from './components/SocialView';
+import {
+  GravesView,
+  SeasonView,
+  SettingsView,
+  TerritoriesView,
+  WorldMapView,
+} from './components/WorldViews';
 
-type NavTab = 'home' | 'rpg' | 'market' | 'social' | 'admin';
+type MarketMode = 'shops' | 'marketplace' | 'auctions' | 'bank' | 'vault' | 'deliveries' | 'trades';
+type SocialMode = 'chat' | 'guilds' | 'arena' | 'leaderboards' | 'events';
+
+type NavPage =
+  // GENERAL
+  | 'home'
+  | 'character'
+  | 'rewards'
+  // AVENTURĂ
+  | 'classes'
+  | 'skill-tree'
+  | 'quests'
+  | 'dungeons'
+  | 'bestiary'
+  | 'professions'
+  | 'achievements'
+  // ECONOMIE
+  | 'marketplace'
+  | 'auctions'
+  | 'bank'
+  | 'vault'
+  | 'deliveries'
+  // COMUNITATE
+  | 'chat'
+  | 'guilds'
+  | 'arena'
+  | 'leaderboards'
+  | 'events'
+  // LUME
+  | 'map'
+  | 'territories'
+  | 'graves'
+  | 'season'
+  // ADMINISTRARE
+  | 'admin'
+  | 'settings';
+
+interface NavItemDef {
+  id: NavPage;
+  label: string;
+  icon: ComponentType<{ className?: string }>;
+  staffOnly?: boolean;
+}
+
+interface NavGroupDef {
+  id: string;
+  label: string;
+  items: NavItemDef[];
+}
+
+const NAV_GROUPS: NavGroupDef[] = [
+  {
+    id: 'general',
+    label: 'GENERAL',
+    items: [
+      { id: 'home', label: 'Acasă', icon: Home },
+      { id: 'character', label: 'Personaj', icon: UserIcon },
+      { id: 'rewards', label: 'Recompense', icon: Gift },
+    ],
+  },
+  {
+    id: 'adventure',
+    label: 'AVENTURĂ',
+    items: [
+      { id: 'classes', label: 'Clase și abilități', icon: Swords },
+      { id: 'skill-tree', label: 'Arbore de abilități', icon: GitBranch },
+      { id: 'quests', label: 'Misiuni', icon: ScrollText },
+      { id: 'dungeons', label: 'Expediții', icon: Flame },
+      { id: 'bestiary', label: 'Bestiar', icon: BookOpen },
+      { id: 'professions', label: 'Profesii', icon: Hammer },
+      { id: 'achievements', label: 'Realizări', icon: Award },
+    ],
+  },
+  {
+    id: 'economy',
+    label: 'ECONOMIE',
+    items: [
+      { id: 'marketplace', label: 'Piață', icon: ShoppingBag },
+      { id: 'auctions', label: 'Casa de licitații', icon: Gavel },
+      { id: 'bank', label: 'Bancă', icon: Landmark },
+      { id: 'vault', label: 'Seif', icon: Archive },
+      { id: 'deliveries', label: 'Livrări', icon: Package },
+    ],
+  },
+  {
+    id: 'community',
+    label: 'COMUNITATE',
+    items: [
+      { id: 'chat', label: 'Chat', icon: MessageSquare },
+      { id: 'guilds', label: 'Clanuri', icon: Users },
+      { id: 'arena', label: 'Arenă', icon: Swords },
+      { id: 'leaderboards', label: 'Clasamente', icon: Trophy },
+      { id: 'events', label: 'Evenimente', icon: CalendarDays },
+    ],
+  },
+  {
+    id: 'world',
+    label: 'LUME',
+    items: [
+      { id: 'map', label: 'Hartă', icon: MapIcon },
+      { id: 'territories', label: 'Teritorii', icon: MapPin },
+      { id: 'graves', label: 'Morminte', icon: Skull },
+      { id: 'season', label: 'Sezon', icon: Crown },
+    ],
+  },
+  {
+    id: 'admin',
+    label: 'ADMINISTRARE',
+    items: [
+      { id: 'admin', label: 'Administrare', icon: Shield, staffOnly: true },
+      { id: 'settings', label: 'Setări', icon: Settings },
+    ],
+  },
+];
+
+const PAGE_TITLES: Record<NavPage, string> = {
+  home: 'Acasă',
+  character: 'Personaj',
+  rewards: 'Recompense & Cosmetice',
+  classes: 'Clase și abilități',
+  'skill-tree': 'Arbore de abilități',
+  quests: 'Misiuni',
+  dungeons: 'Temnițe & Expediții',
+  bestiary: 'Bestiar & Boși',
+  professions: 'Profesii & Meșteșuguri',
+  achievements: 'Realizări',
+  marketplace: 'Piață',
+  auctions: 'Casa de licitații',
+  bank: 'Bancă',
+  vault: 'Seif',
+  deliveries: 'Livrări',
+  chat: 'Chat',
+  guilds: 'Clanuri & Bresle',
+  arena: 'Arenă PvP',
+  leaderboards: 'Clasamente',
+  events: 'Evenimente Mondiale',
+  map: 'Harta Lumii',
+  territories: 'Teritorii & Protecții',
+  graves: 'Decese & Morminte',
+  season: 'Sezon',
+  admin: 'Administrare & Staff',
+  settings: 'Setări Cont',
+};
+
+const ALL_NAV_PAGES = new Set<string>(Object.keys(PAGE_TITLES));
+const ECONOMY_PAGES = new Set<NavPage>(['marketplace', 'auctions', 'bank', 'vault', 'deliveries']);
+const SOCIAL_PAGES = new Set<NavPage>(['chat', 'guilds', 'arena', 'leaderboards', 'events']);
+
+const SIDEBAR_STORAGE_KEY = 'icelegends_sidebar_collapsed';
 
 interface ToastState {
   id: number;
   message: string;
   tone: 'info' | 'error' | 'broadcast';
 }
-
-const TAB_TITLES: Record<NavTab, string> = {
-  home: 'Acasă',
-  rpg: 'RPG & Dungeons',
-  market: 'Piață',
-  social: 'Social',
-  admin: 'Staff Console',
-};
 
 function mergeChatMessage(list: ChatMessage[], incoming: ChatMessage): ChatMessage[] {
   const incomingId = String(incoming.id);
@@ -59,14 +238,25 @@ function mergeChatMessage(list: ChatMessage[], incoming: ChatMessage): ChatMessa
   return [...list.slice(-199), incoming];
 }
 
+function readSidebarCollapsed(): boolean {
+  try {
+    return window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 export function App() {
   const [token, setToken] = useState<string | null>(() => getStoredToken());
   const [user, setUser] = useState<User | null>(null);
   const [booting, setBooting] = useState<boolean>(() => Boolean(getStoredToken()));
 
-  const [activeTab, setActiveTab] = useState<NavTab>('home');
-  const [vaultOpen, setVaultOpen] = useState(false);
+  const [activePage, setActivePage] = useState<NavPage>('home');
+  const [marketMode, setMarketMode] = useState<MarketMode>('marketplace');
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => readSidebarCollapsed());
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
+  const [bootstrap, setBootstrap] = useState<BootstrapResponse | null>(null);
   const [server, setServer] = useState<ServerInfo | null>(null);
   const [copiedIp, setCopiedIp] = useState(false);
 
@@ -90,32 +280,42 @@ export function App() {
     if (toastTimerRef.current !== null) {
       window.clearTimeout(toastTimerRef.current);
     }
-    toastTimerRef.current = window.setTimeout(() => {
-      setToast(null);
-      toastTimerRef.current = null;
-    }, tone === 'broadcast' ? 6500 : 3600);
+    toastTimerRef.current = window.setTimeout(
+      () => {
+        setToast(null);
+        toastTimerRef.current = null;
+      },
+      tone === 'broadcast' ? 6500 : 3600,
+    );
   }, []);
 
-  const handleLogout = useCallback(() => {
+  const clearLocalSession = useCallback(() => {
     setStoredToken(null);
     setToken(null);
     setUser(null);
     setMessages([]);
-    setActiveTab('home');
-    setVaultOpen(false);
+    setActivePage('home');
+    setMobileMenuOpen(false);
     setWsConnected(false);
   }, []);
+
+  const handleLogout = useCallback(() => {
+    void api.logout().catch(() => {
+      // Clear local session even if server logout fails.
+    });
+    clearLocalSession();
+  }, [clearLocalSession]);
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
       const hadSession = hasActiveUserRef.current;
-      handleLogout();
+      clearLocalSession();
       if (hadSession) {
         notify('Sesiunea a expirat. Autentifică-te din nou.', 'error');
       }
     });
     return () => setUnauthorizedHandler(null);
-  }, [handleLogout, notify]);
+  }, [clearLocalSession, notify]);
 
   useEffect(() => {
     return () => {
@@ -156,6 +356,23 @@ export function App() {
       cancelled = true;
     };
   }, [token]);
+
+  // Load bootstrap feature flags & integration status on login
+  useEffect(() => {
+    if (userId === null) return;
+    let cancelled = false;
+    api
+      .bootstrap()
+      .then((data) => {
+        if (!cancelled) setBootstrap(data);
+      })
+      .catch(() => {
+        // Non-blocking fallback.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId]);
 
   const refreshServer = useCallback(() => {
     api
@@ -258,35 +475,83 @@ export function App() {
     };
   }, [userId, token, notify]);
 
-  const handleSelectTab = useCallback(
-    (tab: NavTab) => {
-      setActiveTab(tab);
-      if (tab !== 'market') {
-        setVaultOpen(false);
+  const handleToggleSidebar = useCallback(() => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(SIDEBAR_STORAGE_KEY, next ? '1' : '0');
+      } catch {
+        // Ignore storage errors.
       }
-      if (tab === 'home' && userId !== null) {
+      return next;
+    });
+  }, []);
+
+  const handleSelectPage = useCallback(
+    (page: NavPage) => {
+      setActivePage(page);
+      setMobileMenuOpen(false);
+      if (ECONOMY_PAGES.has(page)) {
+        setMarketMode(page as MarketMode);
+      }
+      if (page === 'home' && userId !== null) {
         refreshServer();
       }
     },
     [userId, refreshServer],
   );
 
+  const handleNavigateString = useCallback(
+    (target: string) => {
+      if (target === 'market') {
+        handleSelectPage('marketplace');
+        return;
+      }
+      if (target === 'rpg') {
+        handleSelectPage('character');
+        return;
+      }
+      if (target === 'social') {
+        handleSelectPage('chat');
+        return;
+      }
+      if (ALL_NAV_PAGES.has(target)) {
+        handleSelectPage(target as NavPage);
+      }
+    },
+    [handleSelectPage],
+  );
+
+  const handleMarketModeChange = useCallback((mode: MarketMode) => {
+    setMarketMode(mode);
+    if (ECONOMY_PAGES.has(mode as NavPage)) {
+      setActivePage(mode as NavPage);
+    }
+  }, []);
+
+  const handleSocialModeChange = useCallback(
+    (mode: SocialMode) => {
+      handleSelectPage(mode);
+    },
+    [handleSelectPage],
+  );
+
   const handleAuthenticated = useCallback((nextToken: string, nextUser: User) => {
     setStoredToken(nextToken);
     setToken(nextToken);
     setUser(nextUser);
-    setActiveTab('home');
+    setActivePage('home');
   }, []);
 
   const handleCopyIp = useCallback(() => {
     const ip = server?.ip || 'mc.ice4legends.com';
     void copyToClipboard(ip).then((ok) => {
       if (!ok) {
-        notify('Nu s-a putut copia IP-ul.', 'error');
+        notify('Nu s-a putut copia adresa serverului.', 'error');
         return;
       }
       setCopiedIp(true);
-      notify(`IP copiat: ${ip}`);
+      notify(`Adresă server copiată: ${ip}`);
       if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
       copyTimerRef.current = window.setTimeout(() => {
         setCopiedIp(false);
@@ -300,9 +565,8 @@ export function App() {
   }, []);
 
   const handleOpenVaultFromHome = useCallback(() => {
-    setActiveTab('market');
-    setVaultOpen(true);
-  }, []);
+    handleSelectPage('vault');
+  }, [handleSelectPage]);
 
   if (booting) {
     return (
@@ -318,115 +582,292 @@ export function App() {
   }
 
   const staff = isStaffRole(user.role);
-  const currentTab: NavTab = activeTab === 'admin' && !staff ? 'home' : activeTab;
-
-  const navItems: { id: NavTab; label: string; icon: typeof Home }[] = [
-    { id: 'home', label: 'Acasă', icon: Home },
-    { id: 'rpg', label: 'RPG', icon: Swords },
-    { id: 'market', label: 'Piață', icon: ShoppingBag },
-    { id: 'social', label: 'Social', icon: Users },
-    ...(staff ? [{ id: 'admin' as const, label: 'Admin', icon: Shield }] : []),
-  ];
-
+  const currentPage: NavPage = activePage === 'admin' && !staff ? 'home' : activePage;
   const serverIp = server?.ip || 'mc.ice4legends.com';
-  const onlineCount = server?.playersOnline ?? 0;
+
+  // Honest server status pill (NEVER fake online!)
+  const integrationStatus =
+    server?.integration?.status ?? bootstrap?.integration?.status ?? 'unconfigured';
+  const serverConnected =
+    integrationStatus === 'connected' && server?.online === true && server.playersOnline !== null;
+  const statusPillLabel = serverConnected
+    ? `${formatNumber(server.playersOnline)} Online`
+    : server?.integration?.statusLabel ??
+      bootstrap?.integration?.statusLabel ??
+      'Server neconfigurat';
+  const statusDotClass = serverConnected
+    ? 'bg-emerald-400'
+    : integrationStatus === 'disconnected'
+      ? 'bg-rose-400'
+      : integrationStatus === 'stale' || integrationStatus === 'syncing'
+        ? 'bg-amber-400'
+        : 'bg-[#64748B]';
+
+  const renderSidebarNav = (collapsed: boolean) => (
+    <div className="flex-1 space-y-5 overflow-y-auto px-2.5 py-4">
+      {NAV_GROUPS.map((group) => {
+        const items = group.items.filter((item) => !item.staffOnly || staff);
+        if (items.length === 0) return null;
+
+        return (
+          <div key={group.id}>
+            {!collapsed ? (
+              <div className="mb-1.5 px-2.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#64748B]">
+                {group.label}
+              </div>
+            ) : (
+              <div className="mx-auto mb-2 h-px w-6 bg-white/[0.07]" />
+            )}
+
+            <div className="space-y-0.5">
+              {items.map((item) => {
+                const Icon = item.icon;
+                const active = currentPage === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleSelectPage(item.id)}
+                    title={collapsed ? item.label : undefined}
+                    aria-label={item.label}
+                    aria-current={active ? 'page' : undefined}
+                    className={`group relative flex w-full items-center rounded-xl transition-colors ${
+                      collapsed ? 'h-10 justify-center px-0' : 'gap-2.5 px-2.5 py-2'
+                    } ${
+                      active
+                        ? 'bg-[#1A1E28] text-[#F8FAFC]'
+                        : 'text-[#94A3B8] hover:bg-[#13161D] hover:text-[#F8FAFC]'
+                    }`}
+                  >
+                    {active && (
+                      <span className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-[#38BDF8]" />
+                    )}
+                    <Icon
+                      className={`h-[17px] w-[17px] shrink-0 ${
+                        active ? 'text-[#38BDF8]' : 'text-[#64748B] group-hover:text-[#CBD5E1]'
+                      }`}
+                    />
+                    {!collapsed && (
+                      <span className="truncate text-xs font-medium">{item.label}</span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
 
   return (
     <div className="min-h-screen bg-[#0C0E12] text-[#F8FAFC]">
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[72px] flex-col items-center justify-between border-r border-white/[0.07] bg-[#0C0E12] py-5 md:flex">
-        <div className="flex flex-col items-center gap-6">
+      {/* Desktop Collapsible Sidebar */}
+      <aside
+        aria-label="Navigare principală"
+        className={`fixed inset-y-0 left-0 z-40 hidden flex-col border-r border-white/[0.07] bg-[#0C0E12] transition-[width] duration-200 md:flex ${
+          sidebarCollapsed ? 'w-[72px]' : 'w-[248px]'
+        }`}
+      >
+        <div
+          className={`flex h-16 shrink-0 items-center border-b border-white/[0.07] ${
+            sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-4'
+          }`}
+        >
           <button
             type="button"
-            onClick={() => handleSelectTab('home')}
-            className="transition-opacity hover:opacity-85"
-            aria-label="IceLegends SMP"
+            onClick={() => handleSelectPage('home')}
+            className="flex min-w-0 items-center gap-2.5 transition-opacity hover:opacity-85"
             title="IceLegends SMP"
           >
-            <BrandMark className="h-9 w-9" />
+            <BrandMark className="h-8 w-8 shrink-0" />
+            {!sidebarCollapsed && (
+              <div className="min-w-0 text-left">
+                <p className="truncate font-display text-sm font-bold tracking-tight text-[#F8FAFC]">
+                  IceLegends SMP
+                </p>
+                <p className="truncate font-mono text-[10px] text-[#64748B]">Portal RPG</p>
+              </div>
+            )}
           </button>
 
-          <nav className="flex flex-col items-center gap-2" aria-label="Navigare principală">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const active = currentTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => handleSelectTab(item.id)}
-                  title={item.label}
-                  aria-label={item.label}
-                  aria-current={active ? 'page' : undefined}
-                  className={`group relative flex h-11 w-11 items-center justify-center rounded-xl transition-colors ${
-                    active
-                      ? 'bg-[#1A1E28] text-[#F8FAFC]'
-                      : 'text-[#64748B] hover:bg-[#13161D] hover:text-[#CBD5E1]'
-                  }`}
-                >
-                  {active && (
-                    <span className="absolute -left-[14px] h-5 w-[3px] rounded-r-full bg-[#38BDF8]" />
-                  )}
-                  <Icon className={`h-[19px] w-[19px] ${active ? 'text-[#38BDF8]' : ''}`} />
-                </button>
-              );
-            })}
-          </nav>
+          {!sidebarCollapsed && (
+            <button
+              type="button"
+              onClick={handleToggleSidebar}
+              aria-label="Restrânge meniul lateral"
+              title="Restrânge meniul"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-[#13161D] text-[#94A3B8] transition-colors hover:border-white/[0.16] hover:text-[#F8FAFC]"
+            >
+              <PanelLeftClose className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
 
+        {renderSidebarNav(sidebarCollapsed)}
+
+        {/* Sidebar Footer: Collapse toggle (when collapsed) & WS status */}
         <div
-          className="flex h-8 w-8 items-center justify-center rounded-full"
-          title={wsConnected ? 'Conexiune live activă' : 'Reconectare live...'}
+          className={`flex shrink-0 items-center border-t border-white/[0.07] py-3 ${
+            sidebarCollapsed ? 'flex-col gap-2.5 px-2' : 'justify-between px-4'
+          }`}
         >
-          <span
-            className={`h-2 w-2 rounded-full transition-colors ${
-              wsConnected ? 'bg-[#22C55E]' : 'bg-[#64748B]'
-            }`}
-          />
+          <div
+            className="flex items-center gap-2 text-[11px] text-[#94A3B8]"
+            title={wsConnected ? 'Conexiune WebSocket activă' : 'Reconectare WebSocket...'}
+          >
+            <span
+              className={`h-2 w-2 shrink-0 rounded-full ${
+                wsConnected ? 'bg-emerald-400' : 'bg-[#64748B]'
+              }`}
+            />
+            {!sidebarCollapsed && (
+              <span className="truncate">{wsConnected ? 'Live conectat' : 'Reconectare...'}</span>
+            )}
+          </div>
+
+          {sidebarCollapsed && (
+            <button
+              type="button"
+              onClick={handleToggleSidebar}
+              aria-label="Extinde meniul lateral"
+              title="Extinde meniul"
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.08] bg-[#13161D] text-[#94A3B8] transition-colors hover:border-[#38BDF8]/40 hover:text-[#F8FAFC]"
+            >
+              <PanelLeftOpen className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
       </aside>
 
-      <div className="flex min-h-screen flex-col pb-20 md:pb-0 md:pl-[72px]">
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-white/[0.07] bg-[#0C0E12]/85 px-4 backdrop-blur-md sm:px-6 lg:px-8">
+      {/* Mobile Drawer */}
+      {mobileMenuOpen && (
+        <div
+          className="fixed inset-0 z-50 flex md:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Meniu navigare mobil"
+        >
+          <div
+            className="fixed inset-0 bg-black/75 backdrop-blur-sm"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+          <aside className="relative z-10 flex h-full w-[272px] max-w-[85vw] flex-col border-r border-white/[0.08] bg-[#0C0E12] shadow-2xl">
+            <div className="flex h-16 shrink-0 items-center justify-between border-b border-white/[0.07] px-4">
+              <div className="flex items-center gap-2.5">
+                <BrandMark className="h-8 w-8 shrink-0" />
+                <div>
+                  <p className="font-display text-sm font-bold text-[#F8FAFC]">IceLegends SMP</p>
+                  <p className="font-mono text-[10px] text-[#64748B]">Portal RPG</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                aria-label="Închide meniul"
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.08] bg-[#13161D] text-[#94A3B8] hover:text-[#F8FAFC]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {renderSidebarNav(false)}
+
+            <div className="border-t border-white/[0.07] px-4 py-3 text-[11px] text-[#94A3B8]">
+              <button
+                type="button"
+                onClick={handleCopyIp}
+                className="flex w-full items-center justify-between rounded-xl border border-white/[0.08] bg-[#13161D] px-3 py-2 font-mono text-xs text-[#E2E8F0]"
+              >
+                <span>{serverIp}</span>
+                {copiedIp ? (
+                  <Check className="h-3.5 w-3.5 text-emerald-400" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5 text-[#64748B]" />
+                )}
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* Main Content Shell */}
+      <div
+        className={`flex min-h-screen flex-col transition-[padding] duration-200 ${
+          sidebarCollapsed ? 'md:pl-[72px]' : 'md:pl-[248px]'
+        }`}
+      >
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-white/[0.07] bg-[#0C0E12]/90 px-4 backdrop-blur-md sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
-            <BrandMark className="h-8 w-8 shrink-0 md:hidden" />
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Deschide meniul"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-[#13161D] text-[#CBD5E1] hover:border-[#38BDF8]/40 md:hidden"
+            >
+              <Menu className="h-4 w-4" />
+            </button>
+            <BrandMark className="h-7 w-7 shrink-0 md:hidden" />
             <span className="truncate font-display text-base font-semibold tracking-tight text-[#F8FAFC]">
-              {TAB_TITLES[currentTab]}
+              {PAGE_TITLES[currentPage]}
             </span>
           </div>
 
           <div className="flex items-center gap-2 sm:gap-2.5">
+            {/* Copy Server IP */}
             <button
               type="button"
               onClick={handleCopyIp}
-              className="hidden items-center gap-2 rounded-full border border-white/[0.08] bg-[#13161D] px-3.5 py-1.5 font-mono text-xs text-[#E2E8F0] transition-colors hover:border-white/[0.16] hover:bg-[#1A1E28] sm:inline-flex"
+              className="hidden items-center gap-2 rounded-full border border-white/[0.08] bg-[#13161D] px-3.5 py-1.5 font-mono text-xs text-[#E2E8F0] transition-colors hover:border-white/[0.16] hover:bg-[#1A1E28] lg:inline-flex"
               title="Copiază adresa serverului"
             >
               <span>{serverIp}</span>
               {copiedIp ? (
-                <Check className="h-3.5 w-3.5 text-[#22C55E]" />
+                <Check className="h-3.5 w-3.5 text-emerald-400" />
               ) : (
                 <Copy className="h-3.5 w-3.5 text-[#64748B]" />
               )}
             </button>
 
-            <div className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-[#13161D] px-3 py-1.5 text-xs text-[#CBD5E1]">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#22C55E]" />
-              <span className="font-mono tabular-nums">{onlineCount}</span>
-              <span className="hidden text-[#94A3B8] sm:inline">Online</span>
+            {/* Honest Server Status Pill */}
+            <div
+              title={statusPillLabel}
+              className="hidden items-center gap-1.5 rounded-full border border-white/[0.08] bg-[#13161D] px-3 py-1.5 text-xs text-[#CBD5E1] sm:inline-flex"
+            >
+              <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${statusDotClass}`} />
+              <span className="max-w-[150px] truncate font-medium">{statusPillLabel}</span>
             </div>
 
-            <div className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-[#13161D] px-3 py-1.5 text-xs">
-              <Coins className="h-3.5 w-3.5 text-[#38BDF8]" />
+            {/* Wallet Galbeni Pill */}
+            <button
+              type="button"
+              onClick={() => handleSelectPage('bank')}
+              title="Deschide Banca & Portofelul"
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-[#13161D] px-3 py-1.5 text-xs transition-colors hover:border-[#38BDF8]/35"
+            >
+              <Coins className="h-3.5 w-3.5 text-[#FBBF24]" />
               <span className="font-mono font-medium tabular-nums text-[#F8FAFC]">
-                {formatNumber(user.coins)}
+                {formatGalbeni(user.coins)}
               </span>
-            </div>
+            </button>
 
-            <div className="ml-0.5 flex items-center gap-2 rounded-full border border-white/[0.08] bg-[#13161D] py-1 pl-1 pr-1.5 sm:pr-2">
-              <PlayerAvatar username={user.username} size={26} className="rounded-full" />
-              <span className="hidden max-w-[110px] truncate text-xs font-medium text-[#F8FAFC] lg:inline">
-                {user.username}
-              </span>
+            {/* User Avatar & Logout */}
+            <div className="flex items-center gap-2 rounded-full border border-white/[0.08] bg-[#13161D] py-1 pl-1 pr-1.5 sm:pr-2">
+              <button
+                type="button"
+                onClick={() => handleSelectPage('settings')}
+                className="flex items-center gap-2"
+                title="Setări cont"
+              >
+                <PlayerAvatar
+                  username={user.minecraftName ?? user.username}
+                  size={26}
+                  className="rounded-full"
+                />
+                <span className="hidden max-w-[110px] truncate text-xs font-medium text-[#F8FAFC] xl:inline">
+                  {user.username}
+                </span>
+              </button>
               <button
                 type="button"
                 onClick={handleLogout}
@@ -440,8 +881,9 @@ export function App() {
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-[1180px] flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-          {currentTab === 'home' && (
+        <main className="mx-auto w-full max-w-[1220px] flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+          {/* GENERAL */}
+          {currentPage === 'home' && (
             <HomeView
               user={user}
               server={server}
@@ -450,31 +892,79 @@ export function App() {
               onUserUpdate={setUser}
               onOpenVault={handleOpenVaultFromHome}
               onNotify={notify}
+              onNavigate={handleNavigateString}
             />
           )}
 
-          {currentTab === 'rpg' && (
+          {currentPage === 'character' && (
             <RpgView
               user={user}
+              mode="character"
               onUserUpdate={setUser}
               onOpenVault={handleOpenVaultFromHome}
               onNotify={notify}
             />
           )}
 
-          {currentTab === 'market' && (
+          {currentPage === 'rewards' && (
+            <RewardsCosmeticsView
+              user={user}
+              onUserUpdate={setUser}
+              onNotify={notify}
+              onNavigate={handleNavigateString}
+            />
+          )}
+
+          {/* AVENTURĂ */}
+          {currentPage === 'classes' && (
+            <RpgView
+              user={user}
+              mode="classes"
+              onUserUpdate={setUser}
+              onOpenVault={handleOpenVaultFromHome}
+              onNotify={notify}
+            />
+          )}
+
+          {currentPage === 'skill-tree' && (
+            <RpgView
+              user={user}
+              mode="skill-tree"
+              onUserUpdate={setUser}
+              onOpenVault={handleOpenVaultFromHome}
+              onNotify={notify}
+            />
+          )}
+
+          {currentPage === 'quests' && <QuestsView />}
+
+          {currentPage === 'dungeons' && <DungeonsView user={user} onNotify={notify} />}
+
+          {currentPage === 'bestiary' && <BestiaryView />}
+
+          {currentPage === 'professions' && (
+            <ProfessionsView user={user} onNavigate={handleNavigateString} />
+          )}
+
+          {currentPage === 'achievements' && <AchievementsView />}
+
+          {/* ECONOMIE */}
+          {ECONOMY_PAGES.has(currentPage) && (
             <MarketView
               user={user}
-              vaultOpen={vaultOpen}
-              onVaultOpenChange={setVaultOpen}
+              mode={marketMode}
+              onModeChange={handleMarketModeChange}
               onUserUpdate={setUser}
               onNotify={notify}
             />
           )}
 
-          {currentTab === 'social' && (
+          {/* COMUNITATE */}
+          {SOCIAL_PAGES.has(currentPage) && (
             <SocialView
               user={user}
+              mode={currentPage as SocialMode}
+              onModeChange={handleSocialModeChange}
               messages={messages}
               chatLoading={chatLoading}
               wsConnected={wsConnected}
@@ -484,39 +974,41 @@ export function App() {
             />
           )}
 
-          {currentTab === 'admin' && staff && <AdminView onNotify={notify} />}
+          {/* LUME */}
+          {currentPage === 'map' && (
+            <WorldMapView server={server} onNavigate={handleNavigateString} />
+          )}
+
+          {currentPage === 'territories' && (
+            <TerritoriesView user={user} onNavigate={handleNavigateString} />
+          )}
+
+          {currentPage === 'graves' && <GravesView user={user} onNotify={notify} />}
+
+          {currentPage === 'season' && (
+            <SeasonView server={server} onNavigate={handleNavigateString} />
+          )}
+
+          {/* ADMINISTRARE */}
+          {currentPage === 'admin' && staff && <AdminView user={user} onNotify={notify} />}
+
+          {currentPage === 'settings' && (
+            <SettingsView
+              user={user}
+              onUserUpdate={setUser}
+              onLogout={clearLocalSession}
+              onNotify={notify}
+            />
+          )}
         </main>
       </div>
 
-      <nav
-        className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-around border-t border-white/[0.08] bg-[#0C0E12]/95 px-2 py-2 backdrop-blur-md md:hidden"
-        aria-label="Navigare mobilă"
-      >
-        {navItems.map((item) => {
-          const Icon = item.icon;
-          const active = currentTab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => handleSelectTab(item.id)}
-              aria-current={active ? 'page' : undefined}
-              className={`flex flex-col items-center gap-1 rounded-xl px-2.5 py-1.5 text-[11px] font-medium whitespace-nowrap transition-colors sm:px-4 ${
-                active ? 'text-[#38BDF8]' : 'text-[#64748B]'
-              }`}
-            >
-              <Icon className="h-[19px] w-[19px]" />
-              <span>{item.label}</span>
-            </button>
-          );
-        })}
-      </nav>
-
+      {/* Toast Notification */}
       {toast && (
         <div
           key={toast.id}
           role="status"
-          className={`fixed bottom-20 right-4 z-50 flex max-w-sm items-center gap-2.5 rounded-xl border px-4 py-3 text-xs font-medium shadow-[0_12px_32px_rgba(0,0,0,0.45)] backdrop-blur-md animate-panel-in md:bottom-6 md:right-6 ${
+          className={`fixed bottom-4 right-4 z-50 flex max-w-sm items-center gap-2.5 rounded-xl border px-4 py-3 text-xs font-medium shadow-[0_12px_32px_rgba(0,0,0,0.45)] backdrop-blur-md animate-panel-in md:bottom-6 md:right-6 ${
             toast.tone === 'error'
               ? 'border-red-400/25 bg-[#1C1416]/95 text-red-200'
               : toast.tone === 'broadcast'

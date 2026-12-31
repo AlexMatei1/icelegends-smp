@@ -4,8 +4,18 @@ import cors, { type CorsOptions } from 'cors';
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import helmet from 'helmet';
 import { WebSocket, WebSocketServer } from 'ws';
-import { createAuth, resolveJwtSecret } from './auth.js';
-import { createDb } from './db.js';
+import {
+  createAuth,
+  createRateLimiter,
+  resolveJwtSecret,
+  type RateLimitOptions,
+} from './auth.js';
+import {
+  bootstrapOwnerIfConfigured,
+  createDb,
+  type BootstrapOwnerConfig,
+} from './db.js';
+import { createIntegrationRouter, type RawBodyRequest } from './integration.js';
 import { RconService, type RconConfig } from './rcon.js';
 import { createRouter, type WsEvent } from './routes.js';
 
@@ -13,6 +23,9 @@ export interface CreateAppOptions {
   dbPath?: string;
   jwtSecret?: string;
   rconConfig?: RconConfig;
+  integrationSecret?: string | null;
+  bootstrapOwner?: BootstrapOwnerConfig;
+  rateLimit?: RateLimitOptions;
 }
 
 export interface AppInstance {
@@ -35,28 +48,55 @@ function resolveCorsOrigin(): CorsOptions['origin'] {
   return process.env.NODE_ENV === 'production' ? false : true;
 }
 
+function resolveIntegrationSecret(optionSecret?: string | null): string | null {
+  if (optionSecret !== undefined) {
+    const trimmed = optionSecret?.trim();
+    return trimmed ? trimmed : null;
+  }
+  const envSecret = process.env.ICELEGENDS_CORE_SECRET?.trim();
+  return envSecret ? envSecret : null;
+}
+
 export function createApp(options: CreateAppOptions = {}): AppInstance {
   const db = createDb(options.dbPath ?? process.env.DB_PATH ?? './data/icelegends.sqlite');
+  bootstrapOwnerIfConfigured(db, options.bootstrapOwner);
+
   const auth = createAuth(db, options.jwtSecret ?? resolveJwtSecret());
+  const integrationSecret = resolveIntegrationSecret(options.integrationSecret);
+
   const rcon = new RconService(
     options.rconConfig ?? {
       host: process.env.RCON_HOST,
       port: process.env.RCON_PORT ? Number(process.env.RCON_PORT) : undefined,
       password: process.env.RCON_PASSWORD,
-    },
-    () => {
-      const row = db.prepare('SELECT COUNT(*) AS count FROM users WHERE online = 1').get() as {
-        count: number;
-      };
-      return row.count;
+      allowRaw: process.env.RCON_ALLOW_RAW === 'true',
     },
   );
+
+  const authRateLimiter = createRateLimiter({
+    enabled: options.rateLimit?.enabled ?? true,
+    windowMs: options.rateLimit?.windowMs ?? 60_000,
+    maxRequests: options.rateLimit?.maxRequests ?? 20,
+  });
+
+  const linkRateLimiter = createRateLimiter({
+    enabled: options.rateLimit?.enabled ?? true,
+    windowMs: options.rateLimit?.windowMs ?? 60_000,
+    maxRequests: options.rateLimit?.maxRequests ?? 10,
+  });
 
   const app = express();
   app.disable('x-powered-by');
   app.use(helmet());
   app.use(cors({ origin: resolveCorsOrigin(), credentials: true }));
-  app.use(express.json({ limit: '64kb' }));
+  app.use(
+    express.json({
+      limit: '128kb',
+      verify: (req, _res, buf) => {
+        (req as RawBodyRequest).rawBody = buf.toString('utf8');
+      },
+    }),
+  );
 
   const server = createServer(app);
   const wss = new WebSocketServer({ server, path: '/ws' });
@@ -76,7 +116,27 @@ export function createApp(options: CreateAppOptions = {}): AppInstance {
     }
   };
 
-  app.use('/api', createRouter({ db, auth, rcon, broadcastWs }));
+  app.use(
+    '/api/integration/v1',
+    createIntegrationRouter({
+      db,
+      secret: integrationSecret,
+      broadcastWs,
+    }),
+  );
+
+  app.use(
+    '/api',
+    createRouter({
+      db,
+      auth,
+      rcon,
+      broadcastWs,
+      integrationSecretConfigured: Boolean(integrationSecret),
+      authRateLimiter,
+      linkRateLimiter,
+    }),
+  );
 
   app.use((req: Request, res: Response) => {
     if (req.path.startsWith('/api')) {

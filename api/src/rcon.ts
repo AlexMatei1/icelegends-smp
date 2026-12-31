@@ -21,25 +21,35 @@ export interface RconConfig {
   host?: string;
   port?: number;
   password?: string;
+  allowRaw?: boolean;
 }
 
 export type ConsoleResult =
   | { ok: true; output: string }
-  | { ok: false; error: string };
+  | { ok: false; error: string; statusCode?: number };
 
 export class RconService {
   private client: Rcon | null = null;
   private connected = false;
   private readonly config: RconConfig;
-  private readonly getPlayersOnline: () => number;
 
-  constructor(config: RconConfig, getPlayersOnline: () => number) {
+  constructor(config: RconConfig) {
     this.config = config;
-    this.getPlayersOnline = getPlayersOnline;
+  }
+
+  isConfigured(): boolean {
+    return Boolean(this.config.host && this.config.password);
   }
 
   isConnected(): boolean {
     return this.connected && this.client !== null;
+  }
+
+  isRawAllowed(): boolean {
+    if (this.config.allowRaw !== undefined) {
+      return this.config.allowRaw;
+    }
+    return process.env.RCON_ALLOW_RAW === 'true';
   }
 
   async connect(): Promise<void> {
@@ -127,50 +137,44 @@ export class RconService {
   }
 
   async executeConsole(rawCommand: string): Promise<ConsoleResult> {
+    if (!this.isRawAllowed()) {
+      return {
+        ok: false,
+        statusCode: 503,
+        error: 'Comenzile brute în consolă sunt dezactivate (RCON_ALLOW_RAW nu este activat).',
+      };
+    }
+
+    if (!this.isConnected() || !this.client) {
+      return {
+        ok: false,
+        statusCode: 503,
+        error: 'Conexiunea RCON nu este activă. Nu se pot executa comenzi pe server.',
+      };
+    }
+
     const normalized = rawCommand.trim().replace(/^\/+/, '');
     if (!normalized || normalized.length > 200 || CONTROL_CHAR_RE.test(normalized)) {
-      return { ok: false, error: 'Comandă invalidă.' };
+      return { ok: false, statusCode: 400, error: 'Comandă invalidă.' };
     }
 
     const parts = normalized.split(/\s+/);
     const base = (parts[0] ?? '').toLowerCase();
     if (!ALLOWED_CONSOLE_COMMANDS.has(base)) {
-      return { ok: false, error: 'Comandă nepermisă din consola web.' };
+      return { ok: false, statusCode: 400, error: 'Comandă nepermisă din consola web.' };
     }
 
     if (/[;&|`]/.test(normalized)) {
-      return { ok: false, error: 'Comanda conține caractere nepermise.' };
+      return { ok: false, statusCode: 400, error: 'Comanda conține caractere nepermise.' };
     }
 
-    if (this.isConnected() && this.client) {
-      try {
-        const output = (await this.client.send(normalized)).trim();
-        return { ok: true, output: output || 'Comandă executată fără text returnat.' };
-      } catch {
-        this.connected = false;
-        this.client = null;
-        return { ok: false, error: 'Conexiunea RCON s-a întrerupt.' };
-      }
-    }
-
-    return { ok: true, output: this.mockOutput(base, normalized) };
-  }
-
-  private mockOutput(base: string, fullCommand: string): string {
-    const online = this.getPlayersOnline();
-    switch (base) {
-      case 'tps':
-        return '[MOCK RCON] TPS (1m, 5m, 15m): 19.9, 19.9, 19.8';
-      case 'list':
-        return `[MOCK RCON] Sunt ${online}/100 jucători online.`;
-      case 'version':
-        return '[MOCK RCON] IceLegends SMP — Paper 26.1.2';
-      case 'status':
-        return `[MOCK RCON] Server online | ${online}/100 jucători | TPS 19.9`;
-      case 'help':
-        return '[MOCK RCON] Comenzi disponibile: list, tps, say, give, time, weather, whitelist, version, status, kick, help';
-      default:
-        return `[MOCK RCON] Executat: ${fullCommand}`;
+    try {
+      const output = (await this.client.send(normalized)).trim();
+      return { ok: true, output: output || 'Comandă executată fără text returnat.' };
+    } catch {
+      this.connected = false;
+      this.client = null;
+      return { ok: false, statusCode: 503, error: 'Conexiunea RCON s-a întrerupt.' };
     }
   }
 }
