@@ -1,71 +1,242 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Award,
   Check,
-  Coins,
-  Compass,
+  Copy,
   Crosshair,
-  Crown,
   Droplets,
   Flame,
   FlaskConical,
+  GitBranch,
   Heart,
-  Layers,
+  Link2,
   Loader2,
-  Package,
-  Pickaxe,
+  Lock,
   RefreshCw,
   Shield,
-  Skull,
   Snowflake,
   Sparkles,
   Sword,
   Swords,
   Timer,
-  Trees,
-  Wheat,
+  Unlink,
+  User as UserIcon,
   Wind,
-  X,
+  Zap,
 } from 'lucide-react';
 import {
   api,
   ApiError,
-  formatNumber,
+  copyToClipboard,
+  getRpgClassLabel,
+  type MinecraftLinkStartResponse,
   type RpgAbility,
   type RpgClassDef,
   type RpgClassId,
-  type RpgCollection,
-  type RpgDungeon,
   type RpgProfile,
-  type RpgStats,
   type User,
 } from '../api';
+import { formatDurationRo, formatNumber } from '../utils/format';
 import { PlayerBust } from './PlayerAvatar';
+import { IntegrationBanner } from './shared/IntegrationBanner';
+import { ItemCard, type ItemDefinition, type ItemIconKey } from './shared/ItemCard';
+import {
+  SkillTreeCanvas,
+  type SkillBranch,
+  type SkillIconKey,
+  type SkillNodeDefinition,
+  type SkillNodeType,
+} from './shared/SkillTreeCanvas';
 
-type RpgSubTab = 'classes' | 'collections' | 'dungeons';
+export type RpgViewMode = 'character' | 'classes' | 'skill-tree';
 
-interface RpgViewProps {
+export interface RpgViewProps {
   user: User;
+  mode?: RpgViewMode;
   onUserUpdate: (user: User) => void;
-  onOpenVault: () => void;
+  onOpenVault?: () => void;
   onNotify: (message: string, tone?: 'info' | 'error') => void;
 }
 
-interface RaidResult {
-  dungeonName: string;
-  bossName: string;
-  rewardCoins: number;
-  rewardXp: number;
-  lootItem: string;
+const SUB_TABS: { id: RpgViewMode; label: string; icon: typeof UserIcon }[] = [
+  { id: 'character', label: 'Personaj', icon: UserIcon },
+  { id: 'classes', label: 'Clase și abilități', icon: Swords },
+  { id: 'skill-tree', label: 'Arbore de abilități', icon: GitBranch },
+];
+
+interface EquipmentSlotMeta {
+  key: string;
+  label: string;
+  icon: ItemIconKey;
 }
 
-const MAX_COLLECTION_TIER = 5;
-
-const SUB_TABS: { id: RpgSubTab; label: string; icon: typeof Swords }[] = [
-  { id: 'classes', label: 'Clase & Abilități', icon: Swords },
-  { id: 'collections', label: 'Colecții', icon: Layers },
-  { id: 'dungeons', label: 'Dungeons & Bosses', icon: Skull },
+const EQUIPMENT_SLOTS: EquipmentSlotMeta[] = [
+  { key: 'helmet', label: 'Cască', icon: 'crown' },
+  { key: 'chestplate', label: 'Platoșă', icon: 'shield' },
+  { key: 'leggings', label: 'Jambiere', icon: 'shield' },
+  { key: 'boots', label: 'Cizme', icon: 'spark' },
+  { key: 'mainHand', label: 'Mână principală', icon: 'sword' },
+  { key: 'offHand', label: 'Mână secundară', icon: 'shield' },
+  { key: 'accessory1', label: 'Accesoriu I', icon: 'gem' },
+  { key: 'accessory2', label: 'Accesoriu II', icon: 'gem' },
 ];
+
+const CLASS_GEAR_PREVIEWS: Record<RpgClassId, ItemDefinition[]> = {
+  warden: [
+    {
+      id: 'preview-warden-shield',
+      name: 'Scutul Bastionului Glaciar',
+      rarity: 'epic',
+      category: 'Armură',
+      slot: 'Mână secundară',
+      icon: 'shield',
+      requiredClass: 'Gardian Glaciar',
+      description: 'Scut greu forjat din gheață runică, destinat absorbției daunelor în temnițe.',
+      attributes: [
+        { label: 'Apărare', value: '+32' },
+        { label: 'Sănătate', value: '+45 HP' },
+      ],
+      passiveEffects: ['Reduce daunele primite din atacuri frontale cu 12%.'],
+    },
+    {
+      id: 'preview-warden-plate',
+      name: 'Platoșă de Permafrost',
+      rarity: 'rare',
+      category: 'Armură',
+      slot: 'Platoșă',
+      icon: 'shield',
+      requiredClass: 'Gardian Glaciar',
+      description: 'Armură nordică grea cu gravuri criogenice.',
+      attributes: [
+        { label: 'Apărare', value: '+28' },
+        { label: 'Rezistență Gheață', value: '+18%' },
+      ],
+    },
+  ],
+  berserker: [
+    {
+      id: 'preview-berserker-axe',
+      name: 'Securea Jarului Vulcanic',
+      rarity: 'epic',
+      category: 'Armă',
+      slot: 'Mână principală',
+      icon: 'axe',
+      requiredClass: 'Berserker de Jar',
+      description: 'Armă grea încinsă ce declanșează lovituri critice explozive.',
+      attributes: [
+        { label: 'Atac', value: '+42' },
+        { label: 'Șansă Critică', value: '+12%' },
+      ],
+      passiveEffects: ['Loviturile critice aplică arsuri timp de 3 secunde.'],
+    },
+    {
+      id: 'preview-berserker-helm',
+      name: 'Coif de Cenușă Runică',
+      rarity: 'rare',
+      category: 'Armură',
+      slot: 'Cască',
+      icon: 'flame',
+      requiredClass: 'Berserker de Jar',
+      description: 'Coif ușor pentru mobilitate și atacuri rapide.',
+      attributes: [
+        { label: 'Forță', value: '+18' },
+        { label: 'Viteză', value: '+8' },
+      ],
+    },
+  ],
+  mage: [
+    {
+      id: 'preview-mage-staff',
+      name: 'Toiagul Furtunii Arctice',
+      rarity: 'epic',
+      category: 'Armă magică',
+      slot: 'Mână principală',
+      icon: 'wand',
+      requiredClass: 'Mag al Gheții',
+      description: 'Canalizează mana în sulițe de gheață cu penetrare de armură.',
+      attributes: [
+        { label: 'Mană', value: '+65' },
+        { label: 'Putere Magică', value: '+38' },
+      ],
+      passiveEffects: ['Regenerează +4 Mană pe secundă în luptă.'],
+    },
+    {
+      id: 'preview-mage-relic',
+      name: 'Cristal Arcanic Pur',
+      rarity: 'rare',
+      category: 'Accesoriu',
+      slot: 'Mână secundară',
+      icon: 'gem',
+      requiredClass: 'Mag al Gheții',
+      description: 'Focalizator de energie glacială pentru vrăji de zonă.',
+      attributes: [
+        { label: 'Mană', value: '+40' },
+        { label: 'Șansă Critică', value: '+8%' },
+      ],
+    },
+  ],
+  ranger: [
+    {
+      id: 'preview-ranger-bow',
+      name: 'Arcul Umbrelor Boreale',
+      rarity: 'epic',
+      category: 'Armă la distanță',
+      slot: 'Mână principală',
+      icon: 'sword',
+      requiredClass: 'Vânător din Umbre',
+      description: 'Arc din lemn de molid runic pentru lovituri precise la distanță.',
+      attributes: [
+        { label: 'Atac', value: '+34' },
+        { label: 'Șansă Critică', value: '+16%' },
+      ],
+      passiveEffects: ['Săgețile lansate de la distanță mare au +15% penetrare.'],
+    },
+    {
+      id: 'preview-ranger-boots',
+      name: 'Cizmele Pasului Ușor',
+      rarity: 'rare',
+      category: 'Armură',
+      slot: 'Cizme',
+      icon: 'spark',
+      requiredClass: 'Vânător din Umbre',
+      description: 'Oferă agilitate superioară pe teren înghețat.',
+      attributes: [
+        { label: 'Viteză', value: '+18' },
+        { label: 'Apărare', value: '+14' },
+      ],
+    },
+  ],
+  alchemist: [
+    {
+      id: 'preview-alchemist-vial',
+      name: 'Catalizatorul Elixirelor Nordice',
+      rarity: 'epic',
+      category: 'Accesoriu',
+      slot: 'Mână secundară',
+      icon: 'flask',
+      requiredClass: 'Alchimist Nordic',
+      description: 'Amplifică puterea poțiunilor de vindecare și durata efectelor benefice.',
+      attributes: [
+        { label: 'Mană', value: '+45' },
+        { label: 'Vindecare', value: '+22%' },
+      ],
+      passiveEffects: ['Poțiunile aruncate afectează și aliații pe o rază mai mare.'],
+    },
+    {
+      id: 'preview-alchemist-robe',
+      name: 'Mantia Tămăduitorului Runic',
+      rarity: 'rare',
+      category: 'Armură',
+      slot: 'Platoșă',
+      icon: 'scroll',
+      requiredClass: 'Alchimist Nordic',
+      description: 'Țesătură tratată alchimic pentru rezistență la efecte negative.',
+      attributes: [
+        { label: 'Apărare', value: '+20' },
+        { label: 'Mană', value: '+30' },
+      ],
+    },
+  ],
+};
 
 function ClassIcon({ classId, className = 'h-4 w-4' }: { classId: RpgClassId; className?: string }) {
   switch (classId) {
@@ -82,115 +253,92 @@ function ClassIcon({ classId, className = 'h-4 w-4' }: { classId: RpgClassId; cl
   }
 }
 
-function CollectionIcon({ collection }: { collection: RpgCollection }) {
-  const key = `${collection.id} ${collection.category} ${collection.name}`.toLowerCase();
-  if (key.includes('mining') || key.includes('minerit') || key.includes('ore')) {
-    return <Pickaxe className="h-4 w-4 text-[#38BDF8]" />;
+function getAbilityTypeBadge(type: RpgAbility['type']) {
+  if (type === 'ultimate') {
+    return {
+      label: 'ULTIMĂ',
+      className: 'border-amber-400/35 bg-amber-500/12 text-amber-200',
+    };
   }
-  if (key.includes('combat') || key.includes('slayer') || key.includes('boss') || key.includes('dungeon')) {
-    return <Swords className="h-4 w-4 text-[#F87171]" />;
+  if (type === 'active') {
+    return {
+      label: 'ACTIVĂ',
+      className: 'border-[#38BDF8]/30 bg-[#38BDF8]/12 text-[#7DD3FC]',
+    };
   }
-  if (key.includes('farm') || key.includes('agricul') || key.includes('crop')) {
-    return <Wheat className="h-4 w-4 text-[#FBBF24]" />;
-  }
-  if (key.includes('alchem') || key.includes('elixir') || key.includes('brew')) {
-    return <FlaskConical className="h-4 w-4 text-[#A78BFA]" />;
-  }
-  if (key.includes('econom') || key.includes('market') || key.includes('negust')) {
-    return <Coins className="h-4 w-4 text-[#FBBF24]" />;
-  }
-  if (key.includes('forag') || key.includes('forest') || key.includes('wood')) {
-    return <Trees className="h-4 w-4 text-[#34D399]" />;
-  }
-  if (key.includes('explor') || key.includes('peak') || key.includes('vârf')) {
-    return <Compass className="h-4 w-4 text-[#34D399]" />;
-  }
-  return <Snowflake className="h-4 w-4 text-[#7DD3FC]" />;
+  return {
+    label: 'PASIVĂ',
+    className: 'border-white/[0.12] bg-white/[0.05] text-[#CBD5E1]',
+  };
 }
 
-interface StatRowConfig {
-  key: keyof RpgStats;
-  label: string;
-  cap: number;
-  suffix?: string;
-  barColor: string;
-  iconColor: string;
-  icon: typeof Heart;
+function parseEquipmentSlot(
+  equipment: Record<string, unknown> | null | undefined,
+  slot: EquipmentSlotMeta,
+): ItemDefinition | null {
+  if (!equipment) return null;
+  const raw = equipment[slot.key];
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Record<string, unknown>;
+  const name = typeof obj.name === 'string' && obj.name.trim() ? obj.name : null;
+  if (!name) return null;
+
+  return {
+    id: typeof obj.id === 'string' ? obj.id : `${slot.key}-${name}`,
+    customItemId: typeof obj.customItemId === 'string' ? obj.customItemId : undefined,
+    name,
+    rarity: typeof obj.rarity === 'string' ? obj.rarity : 'common',
+    category: typeof obj.category === 'string' ? obj.category : 'Echipament',
+    slot: slot.label,
+    icon: slot.icon,
+    textureUrl: typeof obj.textureUrl === 'string' ? obj.textureUrl : null,
+    description: typeof obj.description === 'string' ? obj.description : undefined,
+    requiredLevel: typeof obj.requiredLevel === 'number' ? obj.requiredLevel : undefined,
+    attributes: Array.isArray(obj.attributes)
+      ? (obj.attributes as ItemDefinition['attributes'])
+      : undefined,
+    enchantments: Array.isArray(obj.enchantments)
+      ? (obj.enchantments as ItemDefinition['enchantments'])
+      : undefined,
+    durability:
+      obj.durability &&
+      typeof obj.durability === 'object' &&
+      typeof (obj.durability as { current?: unknown }).current === 'number' &&
+      typeof (obj.durability as { max?: unknown }).max === 'number'
+        ? (obj.durability as { current: number; max: number })
+        : null,
+  };
 }
 
-const STAT_CONFIGS: StatRowConfig[] = [
-  {
-    key: 'hp',
-    label: 'HP',
-    cap: 360,
-    barColor: '#F87171',
-    iconColor: 'text-red-300/90',
-    icon: Heart,
-  },
-  {
-    key: 'defense',
-    label: 'Defense',
-    cap: 180,
-    barColor: '#38BDF8',
-    iconColor: 'text-[#7DD3FC]',
-    icon: Shield,
-  },
-  {
-    key: 'strength',
-    label: 'Strength',
-    cap: 180,
-    barColor: '#FBBF24',
-    iconColor: 'text-amber-300/90',
-    icon: Sword,
-  },
-  {
-    key: 'critChance',
-    label: 'Crit %',
-    cap: 100,
-    suffix: '%',
-    barColor: '#A78BFA',
-    iconColor: 'text-violet-300/90',
-    icon: Crosshair,
-  },
-  {
-    key: 'mana',
-    label: 'Mana',
-    cap: 360,
-    barColor: '#60A5FA',
-    iconColor: 'text-blue-300/90',
-    icon: Droplets,
-  },
-  {
-    key: 'speed',
-    label: 'Speed',
-    cap: 200,
-    barColor: '#34D399',
-    iconColor: 'text-emerald-300/90',
-    icon: Wind,
-  },
-];
-
-function getDungeonDifficultyMeta(recommendedLevel: number, userLevel: number): {
-  label: string;
-  dotColor: string;
-  textColor: string;
-  meetsLevel: boolean;
-} {
-  const meetsLevel = userLevel >= recommendedLevel;
-  if (recommendedLevel >= 15) {
-    return { label: 'Legendary', dotColor: '#FBBF24', textColor: 'text-amber-300/90', meetsLevel };
-  }
-  if (recommendedLevel >= 10) {
-    return { label: 'Epic', dotColor: '#A78BFA', textColor: 'text-violet-300/90', meetsLevel };
-  }
-  if (recommendedLevel >= 5) {
-    return { label: 'Rare', dotColor: '#38BDF8', textColor: 'text-[#7DD3FC]', meetsLevel };
-  }
-  return { label: 'Normal', dotColor: '#94A3B8', textColor: 'text-[#94A3B8]', meetsLevel };
+function getNumericStat(source: Record<string, unknown> | null | undefined, key: string): number | null {
+  if (!source) return null;
+  const value = source[key];
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
-export function RpgView({ user, onUserUpdate, onOpenVault, onNotify }: RpgViewProps) {
-  const [subTab, setSubTab] = useState<RpgSubTab>('classes');
+function resolveSkillIcon(classId: RpgClassId, branch: string, tier: number): SkillIconKey {
+  if (tier >= 4 || branch === 'ultimate') return 'crown';
+  if (classId === 'warden') return 'shield';
+  if (classId === 'berserker') return 'flame';
+  if (classId === 'mage') return 'snowflake';
+  if (classId === 'ranger') return 'zap';
+  return 'heart';
+}
+
+function resolveSkillType(branch: string, tier: number, cooldownSec: number): SkillNodeType {
+  if (tier === 1 || branch === 'core') return 'root';
+  if (tier >= 4 || branch === 'ultimate') return 'ultimate';
+  if (cooldownSec > 0) return 'active';
+  return 'passive';
+}
+
+export function RpgView({
+  user,
+  mode = 'character',
+  onUserUpdate,
+  onNotify,
+}: RpgViewProps) {
+  const [subTab, setSubTab] = useState<RpgViewMode>(mode);
   const [profile, setProfile] = useState<RpgProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -198,32 +346,37 @@ export function RpgView({ user, onUserUpdate, onOpenVault, onNotify }: RpgViewPr
   const [inspectedClassId, setInspectedClassId] = useState<RpgClassId | null>(null);
   const [selectingClassId, setSelectingClassId] = useState<RpgClassId | null>(null);
   const [upgradingAbilityId, setUpgradingAbilityId] = useState<string | null>(null);
-  const [enteringDungeonId, setEnteringDungeonId] = useState<string | null>(null);
-  const [lastRaid, setLastRaid] = useState<RaidResult | null>(null);
+
+  const [linkPayload, setLinkPayload] = useState<MinecraftLinkStartResponse | null>(null);
+  const [linkingBusy, setLinkingBusy] = useState(false);
+  const [copiedLinkCmd, setCopiedLinkCmd] = useState(false);
+
+  useEffect(() => {
+    setSubTab(mode);
+  }, [mode]);
 
   const loadProfile = useCallback(async (showSpinner = true) => {
-    if (showSpinner) {
-      setLoading(true);
-    }
+    if (showSpinner) setLoading(true);
     setError(null);
     try {
       const data = await api.getRpgProfile();
       setProfile(data);
-      setInspectedClassId((prev) => prev ?? data.rpgClass);
+      setInspectedClassId((prev) => prev ?? data.rpgClass ?? 'warden');
     } catch (err) {
       if (showSpinner) {
         setError(err instanceof ApiError ? err.message : 'Nu s-a putut încărca profilul RPG.');
       }
     } finally {
-      if (showSpinner) {
-        setLoading(false);
-      }
+      if (showSpinner) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     void loadProfile(true);
   }, [loadProfile]);
+
+  const rpgEnabled = profile?.integration?.rpgEnabled ?? false;
+  const integrationStatus = profile?.integration?.status ?? 'unconfigured';
 
   const equippedClass: RpgClassDef | undefined = useMemo(() => {
     if (!profile) return undefined;
@@ -239,19 +392,125 @@ export function RpgView({ user, onUserUpdate, onOpenVault, onNotify }: RpgViewPr
     );
   }, [profile, inspectedClassId, equippedClass]);
 
-  const collectionSummary = useMemo(() => {
-    const list = profile?.collections ?? [];
-    const totalTiers = list.reduce((sum, item) => sum + item.tier, 0);
-    const maxTiers = list.length * MAX_COLLECTION_TIER;
-    const completed = list.filter((item) => item.tier >= MAX_COLLECTION_TIER).length;
-    return { totalTiers, maxTiers, completed, count: list.length };
-  }, [profile]);
+  const skillTreeData = useMemo(() => {
+    const cls = inspectedClass ?? equippedClass;
+    if (!cls) return { branches: [] as SkillBranch[], nodes: [] as SkillNodeDefinition[] };
+
+    const branches: SkillBranch[] = [
+      {
+        id: cls.specializations[0].id,
+        name: cls.specializations[0].name,
+        description: cls.specializations[0].description,
+        accentHex: '#38BDF8',
+        side: 'left',
+      },
+      {
+        id: cls.specializations[1].id,
+        name: cls.specializations[1].name,
+        description: cls.specializations[1].description,
+        accentHex: '#C084FC',
+        side: 'right',
+      },
+    ];
+
+    const abilityRankMap = new Map<string, number>();
+    for (const ab of cls.abilities) {
+      abilityRankMap.set(ab.id, ab.rank);
+    }
+
+    const nodes: SkillNodeDefinition[] = cls.skillTree.map((node) => {
+      const rankFromAbilities = abilityRankMap.get(node.id);
+      const currentRank =
+        rankFromAbilities !== undefined
+          ? rankFromAbilities
+          : node.tier === 1 && cls.id === profile?.rpgClass
+            ? 1
+            : 0;
+
+      return {
+        id: node.id,
+        name: node.name,
+        description: node.description,
+        branchId:
+          node.branch === cls.specializations[0].id || node.branch === cls.specializations[1].id
+            ? node.branch
+            : undefined,
+        type: resolveSkillType(node.branch, node.tier, node.cooldownSec),
+        x: 110 + node.x * 165,
+        y: 95 + node.y * 125,
+        prerequisites: node.parentIds,
+        currentRank,
+        maxRank: node.maxRank,
+        costPerRank: 1,
+        requiredLevel: node.unlockLevel,
+        cooldownSeconds: node.cooldownSec,
+        manaCost: node.manaCost,
+        icon: resolveSkillIcon(cls.id, node.branch, node.tier),
+      };
+    });
+
+    return { branches, nodes };
+  }, [inspectedClass, equippedClass, profile?.rpgClass]);
+
+  async function handleStartMinecraftLink() {
+    if (linkingBusy) return;
+    setLinkingBusy(true);
+    try {
+      const res = await api.startMinecraftLink();
+      setLinkPayload(res);
+      onNotify('Codul de asociere a fost generat. Rulează comanda pe serverul Minecraft.');
+    } catch (err) {
+      onNotify(
+        err instanceof ApiError ? err.message : 'Nu s-a putut genera codul de asociere.',
+        'error',
+      );
+    } finally {
+      setLinkingBusy(false);
+    }
+  }
+
+  async function handleUnlinkMinecraft() {
+    if (linkingBusy) return;
+    setLinkingBusy(true);
+    try {
+      const res = await api.unlinkMinecraft();
+      if (res.user) {
+        onUserUpdate(res.user);
+      }
+      setLinkPayload(null);
+      onNotify(res.message);
+    } catch (err) {
+      onNotify(
+        err instanceof ApiError ? err.message : 'Nu s-a putut elimina asocierea contului.',
+        'error',
+      );
+    } finally {
+      setLinkingBusy(false);
+    }
+  }
+
+  async function handleCopyLinkCommand() {
+    if (!linkPayload) return;
+    const ok = await copyToClipboard(linkPayload.command);
+    if (ok) {
+      setCopiedLinkCmd(true);
+      onNotify(`Comanda „${linkPayload.command}” a fost copiată.`);
+      window.setTimeout(() => setCopiedLinkCmd(false), 2000);
+    }
+  }
 
   async function handleSelectClass(classDef: RpgClassDef) {
     if (!profile || selectingClassId !== null || classDef.id === profile.rpgClass) return;
+    if (!rpgEnabled) {
+      onNotify(
+        'Schimbarea clasei necesită conexiunea activă cu pluginul IceLegendsCore.',
+        'error',
+      );
+      return;
+    }
     setSelectingClassId(classDef.id);
     try {
-      const response = await api.selectRpgClass(classDef.id);
+      const response = await api.selectClass(classDef.id);
       onUserUpdate(response.user);
       setInspectedClassId(response.rpgClass);
       const refreshed = await api.getRpgProfile();
@@ -267,56 +526,34 @@ export function RpgView({ user, onUserUpdate, onOpenVault, onNotify }: RpgViewPr
     }
   }
 
-  async function handleUpgradeAbility(ability: RpgAbility) {
+  async function handleUpgradeAbility(abilityId: string, label?: string) {
     if (!profile || upgradingAbilityId !== null) return;
-    if (ability.rank >= ability.maxRank) return;
+    if (!rpgEnabled) {
+      onNotify(
+        'Îmbunătățirea abilităților necesită conexiunea activă cu pluginul IceLegendsCore.',
+        'error',
+      );
+      return;
+    }
     if (profile.skillPoints < 1) {
-      onNotify('Nu ai puncte de abilitate (SP) disponibile.', 'error');
+      onNotify('Nu ai puncte de abilitate disponibile.', 'error');
       return;
     }
 
-    setUpgradingAbilityId(ability.id);
+    setUpgradingAbilityId(abilityId);
     try {
-      const response = await api.upgradeAbility(ability.id);
+      const response = await api.upgradeAbility(abilityId);
       onUserUpdate(response.user);
       const refreshed = await api.getRpgProfile();
       setProfile(refreshed);
-      onNotify(`${ability.name} a fost upgradată la Rank ${response.newRank}.`);
+      onNotify(`${label ?? abilityId} a fost îmbunătățită la rangul ${response.newRank}.`);
     } catch (err) {
       onNotify(
-        err instanceof ApiError ? err.message : 'Upgrade-ul abilității a eșuat.',
+        err instanceof ApiError ? err.message : 'Îmbunătățirea abilității a eșuat.',
         'error',
       );
     } finally {
       setUpgradingAbilityId(null);
-    }
-  }
-
-  async function handleEnterDungeon(dungeon: RpgDungeon) {
-    if (enteringDungeonId !== null) return;
-    setEnteringDungeonId(dungeon.id);
-    try {
-      const response = await api.enterDungeon(dungeon.id);
-      onUserUpdate(response.user);
-      setLastRaid({
-        dungeonName: dungeon.name,
-        bossName: dungeon.bossName,
-        rewardCoins: response.rewardCoins,
-        rewardXp: response.rewardXp,
-        lootItem: response.lootItem,
-      });
-      const refreshed = await api.getRpgProfile();
-      setProfile(refreshed);
-      onNotify(
-        `${dungeon.name}: +${formatNumber(response.rewardCoins)} coins · ${response.lootItem} trimis în Seif /claim.`,
-      );
-    } catch (err) {
-      onNotify(
-        err instanceof ApiError ? err.message : 'Nu s-a putut iniția raid-ul.',
-        'error',
-      );
-    } finally {
-      setEnteringDungeonId(null);
     }
   }
 
@@ -331,13 +568,13 @@ export function RpgView({ user, onUserUpdate, onOpenVault, onNotify }: RpgViewPr
 
   if (error || !profile) {
     return (
-      <div className="surface-panel animate-panel-in rounded-2xl p-10 text-center">
+      <div className="rounded-2xl border border-white/[0.08] bg-[#13161D] p-10 text-center animate-panel-in">
         <Swords className="mx-auto mb-3 h-6 w-6 text-[#64748B]" />
-        <p className="text-sm text-red-300">{error ?? 'Profilul RPG nu este disponibil momentan.'}</p>
+        <p className="text-sm text-rose-300">{error ?? 'Profilul RPG nu este disponibil momentan.'}</p>
         <button
           type="button"
           onClick={() => void loadProfile(true)}
-          className="mt-5 inline-flex items-center gap-2 rounded-xl border border-white/[0.1] bg-[#1A1E28] px-4 py-2 text-xs font-medium text-[#F8FAFC] transition-colors hover:border-white/[0.2]"
+          className="mt-5 inline-flex items-center gap-2 rounded-xl border border-white/[0.1] bg-[#1A1E28] px-4 py-2 text-xs font-medium text-[#F8FAFC] transition-colors hover:border-[#38BDF8]/40"
         >
           <RefreshCw className="h-3.5 w-3.5" />
           Reîncearcă
@@ -347,16 +584,76 @@ export function RpgView({ user, onUserUpdate, onOpenVault, onNotify }: RpgViewPr
   }
 
   const skillPoints = profile.skillPoints;
-  const activeStats = profile.stats;
+  const stats = profile.stats;
+  const rawStats = user.stats;
+
+  const staminaVal = getNumericStat(rawStats, 'stamina');
+  const critDamageVal = getNumericStat(rawStats, 'critDamage');
+  const frostResVal = getNumericStat(rawStats, 'frostResistance');
+  const fireResVal = getNumericStat(rawStats, 'fireResistance');
+  const arcaneResVal = getNumericStat(rawStats, 'arcaneResistance');
+
+  const coreStats = [
+    {
+      label: 'Sănătate (HP)',
+      value: stats ? formatNumber(stats.hp) : '—',
+      icon: Heart,
+      color: 'text-rose-400',
+    },
+    {
+      label: 'Mană',
+      value: stats ? formatNumber(stats.mana) : '—',
+      icon: Droplets,
+      color: 'text-[#38BDF8]',
+    },
+    {
+      label: 'Stamină',
+      value: staminaVal !== null ? formatNumber(staminaVal) : '—',
+      icon: Zap,
+      color: 'text-amber-300',
+    },
+    {
+      label: 'Atac',
+      value: stats ? formatNumber(stats.strength) : '—',
+      icon: Sword,
+      color: 'text-orange-300',
+    },
+    {
+      label: 'Apărare',
+      value: stats ? formatNumber(stats.defense) : '—',
+      icon: Shield,
+      color: 'text-sky-300',
+    },
+    {
+      label: 'Șansă Critică',
+      value: stats ? `${formatNumber(stats.critChance)}%` : '—',
+      icon: Crosshair,
+      color: 'text-violet-300',
+    },
+    {
+      label: 'Daune Critice',
+      value: critDamageVal !== null ? `${formatNumber(critDamageVal)}%` : '—',
+      icon: Flame,
+      color: 'text-rose-300',
+    },
+    {
+      label: 'Viteză',
+      value: stats ? formatNumber(stats.speed) : '—',
+      icon: Wind,
+      color: 'text-emerald-300',
+    },
+  ];
+
   const isInspectingEquipped = inspectedClass?.id === profile.rpgClass;
 
   return (
     <div className="space-y-6 animate-panel-in">
+      {/* Sub-navigation + summary pills */}
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div
           role="tablist"
           aria-label="Secțiuni RPG"
-          className="inline-flex w-full items-center gap-1 overflow-x-auto rounded-2xl border border-white/[0.07] bg-[#13161D] p-1 sm:w-auto"
+          className="inline-flex w-full items-center gap-1 overflow-x-auto rounded-2xl border border-white/[0.08] bg-[#13161D] p-1 sm:w-auto"
         >
           {SUB_TABS.map((tab) => {
             const Icon = tab.icon;
@@ -381,122 +678,254 @@ export function RpgView({ user, onUserUpdate, onOpenVault, onNotify }: RpgViewPr
           })}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-[#13161D] px-3 py-1.5 text-xs text-[#CBD5E1]">
-            <span className="text-[#64748B]">Nivel</span>
-            <span className="font-mono font-semibold tabular-nums text-[#F8FAFC]">{user.level}</span>
+            <span className="text-[#94A3B8]">Nivel</span>
+            <span className="font-mono font-bold text-[#F8FAFC]">{user.level}</span>
           </div>
 
           <div
             className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium ${
               skillPoints > 0
-                ? 'border-[#38BDF8]/30 bg-[#38BDF8]/12 text-[#7DD3FC]'
+                ? 'border-[#38BDF8]/35 bg-[#38BDF8]/12 text-[#7DD3FC]'
                 : 'border-white/[0.08] bg-[#13161D] text-[#94A3B8]'
             }`}
           >
             <Sparkles className="h-3.5 w-3.5" />
-            <span className="font-mono font-semibold tabular-nums">{skillPoints}</span>
-            <span>SP</span>
+            <span className="font-mono font-bold">{skillPoints}</span>
+            <span>puncte abilitate</span>
           </div>
         </div>
       </div>
 
-      {subTab === 'classes' && (
+      {!rpgEnabled && (
+        <IntegrationBanner
+          status={integrationStatus}
+          compact
+          description="Poți explora clasele, abilitățile și arborele de talente. Modificările live (schimbare clasă, upgrade-uri) devin active odată cu conectarea IceLegendsCore."
+        />
+      )}
+
+      {/* ── CHARACTER TAB ─────────────────────────────────────────────────── */}
+      {subTab === 'character' && (
         <div className="space-y-6">
-          <section className="relative overflow-hidden rounded-2xl border border-white/[0.07] bg-[#0F131A]">
-            <div
-              className="pointer-events-none absolute inset-0"
-              style={{
-                background:
-                  'radial-gradient(540px circle at 16% 50%, rgba(56, 189, 248, 0.085), transparent 62%), linear-gradient(135deg, rgba(19, 22, 29, 0.96) 0%, rgba(12, 15, 21, 0.98) 100%)',
-              }}
+          {/* Minecraft Account Link Status */}
+          <div className="space-y-3">
+            <IntegrationBanner
+              status={user.minecraftLinked ? 'connected' : 'unlinked'}
+              title={
+                user.minecraftLinked
+                  ? `Cont Minecraft asociat: ${user.minecraftName ?? user.minecraftUuid}`
+                  : 'Cont Minecraft neasociat'
+              }
+              description={
+                user.minecraftLinked
+                  ? 'Statisticile, echipamentul și progresul RPG se sincronizează automat de pe serverul mc.ice4legends.com.'
+                  : 'Generează un cod unic și rulează /link <COD> pe serverul IceLegends SMP pentru a-ți sincroniza personajul.'
+              }
+              lastSyncedAt={user.lastSyncAt}
+              actionLabel={
+                linkingBusy
+                  ? 'Se procesează...'
+                  : user.minecraftLinked
+                    ? 'Dezasociază contul'
+                    : 'Generează cod /link'
+              }
+              actionDisabled={linkingBusy}
+              onAction={() =>
+                void (user.minecraftLinked ? handleUnlinkMinecraft() : handleStartMinecraftLink())
+              }
             />
-            <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/[0.12] to-transparent" />
 
-            <div className="relative z-10 grid grid-cols-1 gap-8 p-6 sm:p-8 lg:grid-cols-12 lg:items-center">
-              <div className="flex flex-col items-center text-center lg:col-span-4 lg:border-r lg:border-white/[0.06] lg:pr-8">
-                <div className="relative mb-4 flex items-end justify-center">
-                  <div className="pointer-events-none absolute -bottom-1 h-5 w-24 rounded-full bg-[#38BDF8]/12 blur-xl" />
-                  <PlayerBust username={user.username} className="h-[192px]" />
+            {linkPayload && !user.minecraftLinked && (
+              <div className="flex flex-col justify-between gap-3 rounded-xl border border-[#38BDF8]/30 bg-[#38BDF8]/[0.07] p-4 sm:flex-row sm:items-center">
+                <div className="space-y-1 text-xs">
+                  <p className="flex items-center gap-1.5 font-display text-sm font-semibold text-[#F8FAFC]">
+                    <Link2 className="h-4 w-4 text-[#38BDF8]" />
+                    Cod de asociere generat
+                  </p>
+                  <p className="text-[#CBD5E1]">{linkPayload.instructions}</p>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyLinkCommand()}
+                  className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-[#38BDF8]/40 bg-[#0C0E12] px-4 py-2 font-mono text-xs font-semibold text-[#7DD3FC] transition-colors hover:bg-[#13161D]"
+                >
+                  {copiedLinkCmd ? (
+                    <Check className="h-3.5 w-3.5 text-emerald-400" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" />
+                  )}
+                  {linkPayload.command}
+                </button>
+              </div>
+            )}
+          </div>
 
-                <h2 className="font-display text-xl font-bold tracking-tight text-[#F8FAFC]">
-                  {user.username}
+          {/* Character Bust + Full Stats */}
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+            <section className="flex flex-col items-center justify-between rounded-2xl border border-white/[0.08] bg-[#13161D] p-6 text-center lg:col-span-4">
+              <div className="w-full">
+                <div className="relative mx-auto mb-4 flex h-[215px] items-end justify-center">
+                  <div className="pointer-events-none absolute bottom-1 h-7 w-28 rounded-full bg-[#38BDF8]/15 blur-xl" />
+                  <PlayerBust
+                    username={user.minecraftName ?? user.username}
+                    className="h-[205px]"
+                  />
+                </div>
+                <h2 className="font-display text-xl font-bold text-[#F8FAFC]">
+                  {user.minecraftName ?? user.username}
                 </h2>
-
-                {equippedClass && (
-                  <div className="mt-2.5 inline-flex items-center gap-2 rounded-full border border-[#38BDF8]/30 bg-[#38BDF8]/12 px-3.5 py-1 text-xs font-medium text-[#7DD3FC]">
-                    <ClassIcon classId={equippedClass.id} className="h-3.5 w-3.5" />
-                    <span>{equippedClass.name}</span>
-                  </div>
-                )}
-
-                <p className="mt-2 text-xs text-[#64748B]">
-                  {equippedClass?.role ?? 'Alege o clasă RPG'}
-                </p>
-
-                <div className="mt-4 inline-flex items-center gap-2 rounded-xl border border-white/[0.08] bg-[#0C0E12]/70 px-3.5 py-2 text-xs">
-                  <Sparkles className="h-3.5 w-3.5 text-[#38BDF8]" />
-                  <span className="text-[#94A3B8]">Skill Points:</span>
-                  <span className="font-mono font-semibold tabular-nums text-[#F8FAFC]">
-                    {skillPoints} SP
-                  </span>
+                <div className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-[#38BDF8]/30 bg-[#38BDF8]/12 px-3.5 py-1 text-xs font-semibold text-[#7DD3FC]">
+                  {equippedClass && <ClassIcon classId={equippedClass.id} className="h-3.5 w-3.5" />}
+                  <span>{getRpgClassLabel(profile.rpgClass)}</span>
                 </div>
+                {equippedClass && (
+                  <p className="mt-2 text-xs text-[#94A3B8]">{equippedClass.role}</p>
+                )}
               </div>
 
-              <div className="lg:col-span-8">
-                <div className="mb-4">
-                  <h3 className="font-display text-base font-semibold text-[#F8FAFC]">
-                    Statistici Personaj
-                  </h3>
-                  <p className="mt-0.5 text-xs text-[#94A3B8]">
-                    Calculate dinamic din nivelul tău, clasa activă și rank-ul abilităților.
+              <div className="mt-5 grid w-full grid-cols-2 gap-2 border-t border-white/[0.07] pt-4 text-xs">
+                <div className="rounded-xl border border-white/[0.07] bg-[#0C0E12] p-2.5">
+                  <span className="text-[#94A3B8]">Breaslă</span>
+                  <p className="mt-0.5 truncate font-semibold text-[#F8FAFC]">
+                    {user.clanName ?? 'Fără breaslă'}
                   </p>
                 </div>
-
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                  {STAT_CONFIGS.map((stat) => {
-                    const Icon = stat.icon;
-                    const value = activeStats[stat.key];
-                    const effectiveCap = Math.max(stat.cap, value);
-                    const pct = Math.min(100, Math.max(6, Math.round((value / effectiveCap) * 100)));
-
-                    return (
-                      <div
-                        key={stat.key}
-                        className="rounded-xl border border-white/[0.07] bg-[#0C0E12]/65 p-4"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="inline-flex items-center gap-2 text-xs font-medium text-[#94A3B8]">
-                            <Icon className={`h-3.5 w-3.5 ${stat.iconColor}`} />
-                            {stat.label}
-                          </span>
-                          <span className="font-mono text-sm font-semibold tabular-nums text-[#F8FAFC]">
-                            {formatNumber(value)}
-                            {stat.suffix ?? ''}
-                          </span>
-                        </div>
-                        <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-[#1A1E28]">
-                          <div
-                            className="h-full rounded-full transition-all duration-300"
-                            style={{ width: `${pct}%`, backgroundColor: stat.barColor }}
-                          />
-                        </div>
-                      </div>
-                    );
-                  })}
+                <div className="rounded-xl border border-white/[0.07] bg-[#0C0E12] p-2.5">
+                  <span className="text-[#94A3B8]">Timp jucat</span>
+                  <p className="mt-0.5 font-mono font-semibold text-[#F8FAFC]">
+                    {formatNumber(user.playtimeHours)} ore
+                  </p>
                 </div>
               </div>
+            </section>
+
+            <section className="space-y-5 rounded-2xl border border-white/[0.08] bg-[#13161D] p-6 lg:col-span-8">
+              <div>
+                <h3 className="font-display text-base font-bold text-[#F8FAFC]">
+                  Statistici complete ale personajului
+                </h3>
+                <p className="mt-0.5 text-xs text-[#94A3B8]">
+                  Atributele de bază sunt calculate din clasă, nivel și abilități; valorile
+                  elementale și stamina se completează automat din IceLegendsCore.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {coreStats.map((stat) => {
+                  const Icon = stat.icon;
+                  return (
+                    <div
+                      key={stat.label}
+                      className="rounded-xl border border-white/[0.07] bg-[#0C0E12]/75 p-3.5"
+                    >
+                      <div className="flex items-center gap-1.5 text-[11px] text-[#94A3B8]">
+                        <Icon className={`h-3.5 w-3.5 ${stat.color}`} />
+                        <span className="truncate">{stat.label}</span>
+                      </div>
+                      <p className="mt-1.5 font-mono text-lg font-bold tabular-nums text-[#F8FAFC]">
+                        {stat.value}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Elemental Resistances */}
+              <div className="rounded-xl border border-white/[0.07] bg-[#0C0E12]/75 p-4">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-[#94A3B8]">
+                  Rezistențe Elementale
+                </h4>
+                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div className="flex items-center justify-between rounded-lg border border-white/[0.06] bg-[#13161D] px-3 py-2 text-xs">
+                    <span className="inline-flex items-center gap-1.5 text-[#CBD5E1]">
+                      <Snowflake className="h-3.5 w-3.5 text-[#67E8F9]" />
+                      Gheață
+                    </span>
+                    <span className="font-mono font-semibold text-[#F8FAFC]">
+                      {frostResVal !== null ? `${formatNumber(frostResVal)}%` : '—'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between rounded-lg border border-white/[0.06] bg-[#13161D] px-3 py-2 text-xs">
+                    <span className="inline-flex items-center gap-1.5 text-[#CBD5E1]">
+                      <Flame className="h-3.5 w-3.5 text-orange-400" />
+                      Foc
+                    </span>
+                    <span className="font-mono font-semibold text-[#F8FAFC]">
+                      {fireResVal !== null ? `${formatNumber(fireResVal)}%` : '—'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between rounded-lg border border-white/[0.06] bg-[#13161D] px-3 py-2 text-xs">
+                    <span className="inline-flex items-center gap-1.5 text-[#CBD5E1]">
+                      <Sparkles className="h-3.5 w-3.5 text-violet-400" />
+                      Arcan
+                    </span>
+                    <span className="font-mono font-semibold text-[#F8FAFC]">
+                      {arcaneResVal !== null ? `${formatNumber(arcaneResVal)}%` : '—'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          {/* Equipment Paperdoll */}
+          <section className="rounded-2xl border border-white/[0.08] bg-[#13161D] p-6">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="font-display text-base font-bold text-[#F8FAFC]">
+                  Echipament activ (Paperdoll)
+                </h3>
+                <p className="mt-0.5 text-xs text-[#94A3B8]">
+                  Treci cu mouse-ul sau apasă pe un obiect echipat pentru a inspecta atributele,
+                  vrăjile și durabilitatea.
+                </p>
+              </div>
+              {!user.minecraftLinked && (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/25 bg-amber-500/10 px-3 py-1 text-[11px] text-amber-200">
+                  <Unlink className="h-3 w-3" />
+                  Asociază contul pentru sincronizare
+                </span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {EQUIPMENT_SLOTS.map((slot) => {
+                const equippedItem = parseEquipmentSlot(profile.equipment, slot);
+                if (equippedItem) {
+                  return <ItemCard key={slot.key} item={equippedItem} variant="compact" />;
+                }
+                return (
+                  <div
+                    key={slot.key}
+                    className="flex items-center gap-3 rounded-xl border border-dashed border-white/[0.1] bg-[#0C0E12]/60 p-2.5"
+                  >
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/[0.07] bg-[#13161D] text-[#475569]">
+                      <Lock className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-[#CBD5E1]">{slot.label}</p>
+                      <p className="truncate text-[11px] text-[#64748B]">Slot neechipat</p>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </section>
+        </div>
+      )}
 
+      {/* ── CLASSES & ABILITIES TAB ───────────────────────────────────────── */}
+      {subTab === 'classes' && (
+        <div className="space-y-6">
           <section className="space-y-3">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h3 className="font-display text-base font-semibold text-[#F8FAFC]">
-                Alege Clasa RPG
-              </h3>
-              <span className="text-xs text-[#64748B]">
-                Click pe un card pentru a vedea abilitățile
+              <h2 className="font-display text-base font-bold text-[#F8FAFC]">
+                Cele 5 Clase Nordice
+              </h2>
+              <span className="text-xs text-[#94A3B8]">
+                Selectează o clasă pentru a-i explora specializările, abilitățile și echipamentul
               </span>
             </div>
 
@@ -520,10 +949,10 @@ export function RpgView({ user, onUserUpdate, onOpenVault, onNotify }: RpgViewPr
                     }}
                     className={`flex flex-col justify-between rounded-2xl border p-4 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8]/50 ${
                       isEquipped
-                        ? 'border-[#38BDF8]/40 bg-[#141A24]'
+                        ? 'border-[#38BDF8]/45 bg-[#141C27]'
                         : isInspected
-                          ? 'border-white/[0.2] bg-[#1A1E28]'
-                          : 'border-white/[0.07] bg-[#13161D] hover:border-white/[0.14] hover:bg-[#1A1E28]'
+                          ? 'border-white/[0.22] bg-[#1A1E28]'
+                          : 'border-white/[0.08] bg-[#13161D] hover:border-white/[0.16] hover:bg-[#171B24]'
                     }`}
                   >
                     <div>
@@ -531,33 +960,35 @@ export function RpgView({ user, onUserUpdate, onOpenVault, onNotify }: RpgViewPr
                         <div
                           className={`flex h-9 w-9 items-center justify-center rounded-xl border ${
                             isEquipped
-                              ? 'border-[#38BDF8]/30 bg-[#38BDF8]/12 text-[#38BDF8]'
+                              ? 'border-[#38BDF8]/35 bg-[#38BDF8]/12 text-[#38BDF8]'
                               : 'border-white/[0.08] bg-[#0C0E12] text-[#CBD5E1]'
                           }`}
                         >
                           <ClassIcon classId={cls.id} className="h-4 w-4" />
                         </div>
-
                         {isEquipped && (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-[#38BDF8]/30 bg-[#38BDF8]/12 px-2 py-0.5 text-[10px] font-medium text-[#7DD3FC]">
+                          <span className="inline-flex items-center gap-1 rounded-full border border-[#38BDF8]/35 bg-[#38BDF8]/12 px-2 py-0.5 text-[10px] font-semibold text-[#7DD3FC]">
                             <Check className="h-3 w-3" />
                             Activă
                           </span>
                         )}
                       </div>
 
-                      <h4 className="font-display text-sm font-semibold text-[#F8FAFC]">
-                        {cls.name}
-                      </h4>
-                      <p className="mt-0.5 text-[11px] font-medium text-[#7DD3FC]/80">{cls.role}</p>
-                      <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-[#94A3B8]">
+                      <h3 className="font-display text-sm font-bold text-[#F8FAFC]">{cls.name}</h3>
+                      <p className="mt-0.5 text-[11px] font-medium text-[#7DD3FC]">{cls.role}</p>
+                      <p className="mt-2 line-clamp-3 text-xs leading-relaxed text-[#94A3B8]">
                         {cls.description}
                       </p>
                     </div>
 
                     <button
                       type="button"
-                      disabled={isEquipped || selectingClassId !== null}
+                      disabled={isEquipped || selectingClassId !== null || !rpgEnabled}
+                      title={
+                        !rpgEnabled && !isEquipped
+                          ? 'Necesită integrarea activă IceLegendsCore.'
+                          : undefined
+                      }
                       onClick={(e) => {
                         e.stopPropagation();
                         void handleSelectClass(cls);
@@ -565,7 +996,9 @@ export function RpgView({ user, onUserUpdate, onOpenVault, onNotify }: RpgViewPr
                       className={`mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition-colors ${
                         isEquipped
                           ? 'cursor-default border border-white/[0.08] bg-white/[0.04] text-[#64748B]'
-                          : 'bg-[#F8FAFC] text-[#0C0E12] hover:bg-[#E2E8F0] disabled:opacity-60'
+                          : rpgEnabled
+                            ? 'bg-[#F8FAFC] text-[#0C0E12] hover:bg-[#E2E8F0] disabled:opacity-60'
+                            : 'cursor-not-allowed border border-white/[0.08] bg-[#0C0E12] text-[#64748B]'
                       }`}
                     >
                       {isSelecting ? (
@@ -573,7 +1006,7 @@ export function RpgView({ user, onUserUpdate, onOpenVault, onNotify }: RpgViewPr
                       ) : isEquipped ? (
                         <Check className="h-3.5 w-3.5" />
                       ) : null}
-                      {isEquipped ? 'Selectată' : 'Alege Clasa'}
+                      {isEquipped ? 'Clasă activă' : 'Activează clasa'}
                     </button>
                   </div>
                 );
@@ -582,389 +1015,224 @@ export function RpgView({ user, onUserUpdate, onOpenVault, onNotify }: RpgViewPr
           </section>
 
           {inspectedClass && (
-            <section className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5">
-                  <h3 className="font-display text-base font-semibold text-[#F8FAFC]">
-                    Abilități · {inspectedClass.name}
-                  </h3>
-                  {!isInspectingEquipped && (
-                    <span className="rounded-full border border-white/[0.1] bg-white/[0.04] px-2.5 py-0.5 text-[11px] text-[#94A3B8]">
-                      Previzualizare
-                    </span>
-                  )}
-                </div>
-
-                {!isInspectingEquipped && (
+            <>
+              {/* 2 Specialization Branches */}
+              <section className="rounded-2xl border border-white/[0.08] bg-[#13161D] p-6">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="font-display text-base font-bold text-[#F8FAFC]">
+                      Ramuri de specializare · {inspectedClass.name}
+                    </h3>
+                    <p className="mt-0.5 text-xs text-[#94A3B8]">
+                      Fiecare clasă dispune de 2 direcții distincte în arborele de abilități.
+                    </p>
+                  </div>
                   <button
                     type="button"
-                    disabled={selectingClassId !== null}
-                    onClick={() => void handleSelectClass(inspectedClass)}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#38BDF8] px-3.5 py-1.5 text-xs font-semibold text-[#071018] transition-colors hover:bg-[#7DD3FC] disabled:opacity-60"
+                    onClick={() => setSubTab('skill-tree')}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#38BDF8]/30 bg-[#38BDF8]/10 px-3 py-1.5 text-xs font-semibold text-[#7DD3FC] hover:bg-[#38BDF8]/18"
                   >
-                    {selectingClassId === inspectedClass.id && (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    )}
-                    Alege Clasa
+                    <GitBranch className="h-3.5 w-3.5" />
+                    Deschide arborele
                   </button>
-                )}
-              </div>
-
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                {inspectedClass.abilities.map((ability) => {
-                  const isActive = ability.type === 'active';
-                  const isMaxed = ability.rank >= ability.maxRank;
-                  const canUpgrade = !isMaxed && skillPoints > 0;
-                  const isUpgrading = upgradingAbilityId === ability.id;
-
-                  return (
-                    <article
-                      key={ability.id}
-                      className="surface-panel flex flex-col justify-between rounded-2xl p-5"
-                    >
-                      <div>
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="min-w-0">
-                            <h4 className="font-display text-base font-semibold text-[#F8FAFC]">
-                              {ability.name}
-                            </h4>
-                            <p className="mt-1.5 text-xs leading-relaxed text-[#94A3B8]">
-                              {ability.description}
-                            </p>
-                          </div>
-
-                          <span
-                            className={`shrink-0 rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide ${
-                              isActive
-                                ? 'border-[#38BDF8]/30 bg-[#38BDF8]/12 text-[#7DD3FC]'
-                                : 'border-white/[0.12] bg-white/[0.05] text-[#CBD5E1]'
-                            }`}
-                          >
-                            {isActive ? 'ACTIVE' : 'PASSIVE'}
-                          </span>
-                        </div>
-
-                        <div className="mt-4 flex flex-wrap items-center gap-2">
-                          <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.07] bg-[#0C0E12] px-2.5 py-1 font-mono text-[11px] tabular-nums text-[#CBD5E1]">
-                            <Droplets className="h-3 w-3 text-[#60A5FA]" />
-                            {ability.manaCost > 0 ? `${ability.manaCost} Mana` : '0 Mana'}
-                          </span>
-
-                          <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.07] bg-[#0C0E12] px-2.5 py-1 font-mono text-[11px] tabular-nums text-[#CBD5E1]">
-                            <Timer className="h-3 w-3 text-[#94A3B8]" />
-                            {ability.cooldownSec > 0 ? `${ability.cooldownSec}s CD` : 'Permanentă'}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.06] pt-4">
-                        <div className="flex items-center gap-2.5">
-                          <span className="font-mono text-xs font-medium tabular-nums text-[#CBD5E1]">
-                            Rank {ability.rank}/{ability.maxRank}
-                          </span>
-                          <div
-                            className="flex items-center gap-1"
-                            aria-label={`Rank ${ability.rank} din ${ability.maxRank}`}
-                          >
-                            {Array.from({ length: ability.maxRank }, (_, index) => (
-                              <span
-                                key={index}
-                                className={`h-1.5 w-4 rounded-full transition-colors ${
-                                  index < ability.rank ? 'bg-[#38BDF8]' : 'bg-white/[0.1]'
-                                }`}
-                              />
-                            ))}
-                          </div>
-                        </div>
-
-                        <button
-                          type="button"
-                          disabled={!canUpgrade || upgradingAbilityId !== null}
-                          onClick={() => void handleUpgradeAbility(ability)}
-                          title={
-                            !isMaxed && skillPoints < 1
-                              ? 'Nu ai puncte de abilitate (SP) disponibile'
-                              : undefined
-                          }
-                          className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors ${
-                            canUpgrade
-                              ? 'bg-[#38BDF8] text-[#071018] hover:bg-[#7DD3FC] disabled:opacity-60'
-                              : 'cursor-not-allowed border border-white/[0.07] bg-white/[0.04] text-[#64748B]'
-                          }`}
-                        >
-                          {isUpgrading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                          {isMaxed ? 'Rank Maxim' : 'Upgrade (1 SP)'}
-                        </button>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            </section>
-          )}
-        </div>
-      )}
-
-      {subTab === 'collections' && (
-        <div className="space-y-6">
-          <section className="surface-panel grid grid-cols-1 divide-y divide-white/[0.06] rounded-2xl sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-            <div className="px-6 py-5">
-              <p className="text-xs font-medium text-[#94A3B8]">Ramuri active</p>
-              <p className="mt-2 font-display text-3xl font-bold tabular-nums text-[#F8FAFC]">
-                {collectionSummary.count}
-              </p>
-            </div>
-            <div className="px-6 py-5">
-              <p className="text-xs font-medium text-[#94A3B8]">Tier-uri deblocate</p>
-              <p className="mt-2 font-display text-3xl font-bold tabular-nums text-[#F8FAFC]">
-                {collectionSummary.totalTiers}
-                <span className="ml-1.5 font-mono text-xs font-normal text-[#64748B]">
-                  / {collectionSummary.maxTiers}
-                </span>
-              </p>
-            </div>
-            <div className="px-6 py-5">
-              <p className="text-xs font-medium text-[#94A3B8]">Colecții maxime</p>
-              <p className="mt-2 font-display text-3xl font-bold tabular-nums text-[#F8FAFC]">
-                {collectionSummary.completed}
-              </p>
-            </div>
-          </section>
-
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {profile.collections.map((collection) => {
-              const pct =
-                collection.goal > 0
-                  ? Math.min(100, Math.round((collection.current / collection.goal) * 100))
-                  : 100;
-              const isMaxed = collection.tier >= MAX_COLLECTION_TIER;
-
-              return (
-                <article key={collection.id} className="surface-panel rounded-2xl p-5">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-[#0C0E12]">
-                        <CollectionIcon collection={collection} />
-                      </div>
-                      <div>
-                        <h3 className="font-display text-base font-semibold text-[#F8FAFC]">
-                          {collection.name}
-                        </h3>
-                        <p className="text-xs text-[#64748B]">{collection.category}</p>
-                      </div>
-                    </div>
-
-                    <span
-                      className={`shrink-0 rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-medium tabular-nums ${
-                        isMaxed
-                          ? 'border-emerald-400/30 bg-emerald-400/12 text-emerald-300'
-                          : 'border-[#38BDF8]/30 bg-[#38BDF8]/12 text-[#7DD3FC]'
-                      }`}
-                    >
-                      Tier {collection.tier}/{MAX_COLLECTION_TIER}
-                    </span>
-                  </div>
-
-                  <div className="mt-5">
-                    <div className="mb-2 flex items-baseline justify-between text-xs">
-                      <span className="font-mono tabular-nums text-[#CBD5E1]">
-                        {formatNumber(collection.current)} / {formatNumber(collection.goal)}
-                      </span>
-                      <span className="font-mono tabular-nums text-[#94A3B8]">{pct}%</span>
-                    </div>
-                    <div className="h-2 overflow-hidden rounded-full bg-[#0C0E12]">
-                      <div
-                        className={`h-full rounded-full transition-all duration-300 ${
-                          isMaxed ? 'bg-[#22C55E]' : 'bg-[#38BDF8]'
-                        }`}
-                        style={{ width: `${Math.max(pct > 0 ? 3 : 0, pct)}%` }}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="mt-4 flex items-center gap-2 border-t border-white/[0.06] pt-3.5 text-xs">
-                    <Award className="h-3.5 w-3.5 shrink-0 text-[#38BDF8]" />
-                    <span className="text-[#94A3B8]">Recompensă:</span>
-                    <span className="truncate font-medium text-[#E2E8F0]">
-                      {collection.rewardText}
-                    </span>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {subTab === 'dungeons' && (
-        <div className="space-y-6">
-          <div
-            className={`flex flex-col justify-between gap-4 rounded-2xl border px-5 py-4 sm:flex-row sm:items-center sm:px-6 ${
-              user.vaultCount > 0
-                ? 'border-[#38BDF8]/25 bg-[#38BDF8]/[0.07]'
-                : 'border-white/[0.07] bg-[#13161D]'
-            }`}
-          >
-            <div className="flex items-center gap-3.5">
-              <div
-                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${
-                  user.vaultCount > 0
-                    ? 'border-[#38BDF8]/30 bg-[#38BDF8]/12 text-[#38BDF8]'
-                    : 'border-white/[0.08] bg-[#1A1E28] text-[#94A3B8]'
-                }`}
-              >
-                <Package className="h-5 w-5" />
-              </div>
-              <div>
-                <p className="font-display text-sm font-semibold text-[#F8FAFC]">
-                  Loot direct în Seif <span className="font-mono text-xs text-[#7DD3FC]">/claim</span>
-                </p>
-                <p className="text-xs text-[#94A3B8]">
-                  Drop-urile câștigate la boss-uri intră instant în seiful tău pentru livrare în joc.
-                </p>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={onOpenVault}
-              className={`inline-flex shrink-0 items-center justify-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-colors ${
-                user.vaultCount > 0
-                  ? 'bg-[#F8FAFC] text-[#0C0E12] hover:bg-[#E2E8F0]'
-                  : 'border border-white/[0.1] bg-[#1A1E28] text-[#F8FAFC] hover:border-white/[0.18]'
-              }`}
-            >
-              <Package className="h-3.5 w-3.5" />
-              Deschide Seiful{user.vaultCount > 0 ? ` (${user.vaultCount})` : ''}
-            </button>
-          </div>
-
-          {lastRaid && (
-            <section className="surface-panel animate-panel-in flex flex-col justify-between gap-4 rounded-2xl border-[#38BDF8]/25 bg-[#121923] p-5 sm:flex-row sm:items-center">
-              <div className="flex items-start gap-3.5">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#38BDF8]/30 bg-[#38BDF8]/15 text-[#7DD3FC]">
-                  <Sparkles className="h-4 w-4" />
                 </div>
-                <div>
-                  <p className="font-display text-sm font-semibold text-[#F8FAFC]">
-                    Raid inițiat · {lastRaid.dungeonName}
-                  </p>
-                  <p className="mt-1 text-xs text-[#94A3B8]">
-                    {lastRaid.bossName}: +{formatNumber(lastRaid.rewardCoins)} coins · +
-                    {formatNumber(lastRaid.rewardXp)} XP ·{' '}
-                    <span className="font-medium text-[#E2E8F0]">{lastRaid.lootItem}</span> adăugat
-                    în Seif /claim
-                  </p>
-                </div>
-              </div>
 
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={onOpenVault}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#38BDF8] px-3.5 py-2 text-xs font-semibold text-[#071018] transition-colors hover:bg-[#7DD3FC]"
-                >
-                  <Package className="h-3.5 w-3.5" />
-                  Vezi în Seif
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setLastRaid(null)}
-                  className="rounded-lg p-1.5 text-[#94A3B8] transition-colors hover:bg-[#1A1E28] hover:text-[#F8FAFC]"
-                  aria-label="Ascunde rezultatul raid-ului"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-            </section>
-          )}
-
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {profile.dungeons.map((dungeon, index) => {
-              const meta = getDungeonDifficultyMeta(dungeon.recommendedLevel, user.level);
-              const isEntering = enteringDungeonId === dungeon.id;
-
-              return (
-                <article
-                  key={dungeon.id}
-                  className="surface-interactive flex flex-col justify-between rounded-2xl p-5"
-                >
-                  <div>
-                    <div className="mb-4 flex items-start justify-between gap-3">
-                      <div className="flex items-center gap-2">
-                        <span className="rounded-md border border-white/[0.1] bg-[#0C0E12] px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-[#CBD5E1]">
-                          Tier {index + 1}
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  {inspectedClass.specializations.map((spec, idx) => (
+                    <div
+                      key={spec.id}
+                      className="rounded-xl border border-white/[0.08] bg-[#0C0E12]/75 p-4"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-display text-sm font-bold text-[#F8FAFC]">
+                          {spec.name}
                         </span>
                         <span
-                          className={`inline-flex items-center gap-1.5 text-[11px] font-medium ${meta.textColor}`}
+                          className={`rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${
+                            idx === 0
+                              ? 'border-[#38BDF8]/30 bg-[#38BDF8]/10 text-[#7DD3FC]'
+                              : 'border-violet-400/30 bg-violet-500/10 text-violet-200'
+                          }`}
                         >
-                          <span
-                            className="h-1.5 w-1.5 rounded-full"
-                            style={{ backgroundColor: meta.dotColor }}
-                          />
-                          {meta.label}
+                          {spec.focus}
                         </span>
                       </div>
-
-                      {dungeon.activeRun && (
-                        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#22C55E]/30 bg-[#22C55E]/10 px-2.5 py-0.5 text-[10px] font-medium text-emerald-300">
-                          <span className="h-1.5 w-1.5 rounded-full bg-[#22C55E]" />
-                          Raid activ
-                        </span>
-                      )}
+                      <p className="mt-2 text-xs leading-relaxed text-[#94A3B8]">
+                        {spec.description}
+                      </p>
                     </div>
+                  ))}
+                </div>
+              </section>
 
-                    <h3 className="font-display text-lg font-semibold text-[#F8FAFC]">
-                      {dungeon.name}
+              {/* Abilities list */}
+              <section className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <h3 className="font-display text-base font-bold text-[#F8FAFC]">
+                      Abilități · {inspectedClass.name}
                     </h3>
-                    <p className="mt-1 inline-flex items-center gap-1.5 text-xs text-[#94A3B8]">
-                      <Crown className="h-3.5 w-3.5 text-[#FBBF24]/80" />
-                      <span>Boss:</span>
-                      <span className="font-medium text-[#E2E8F0]">{dungeon.bossName}</span>
-                    </p>
+                    {!isInspectingEquipped && (
+                      <span className="rounded-full border border-white/[0.1] bg-white/[0.04] px-2.5 py-0.5 text-[11px] text-[#94A3B8]">
+                        Previzualizare
+                      </span>
+                    )}
+                  </div>
+                </div>
 
-                    <div className="mt-4 flex flex-wrap items-center gap-2">
-                      <span
-                        className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 font-mono text-[11px] tabular-nums ${
-                          meta.meetsLevel
-                            ? 'border-white/[0.08] bg-[#0C0E12] text-[#CBD5E1]'
-                            : 'border-amber-400/25 bg-amber-400/10 text-amber-200'
-                        }`}
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  {inspectedClass.abilities.map((ability) => {
+                    const badge = getAbilityTypeBadge(ability.type);
+                    const isMaxed = ability.rank >= ability.maxRank;
+                    const canUpgrade =
+                      rpgEnabled && isInspectingEquipped && !isMaxed && skillPoints > 0;
+                    const isUpgrading = upgradingAbilityId === ability.id;
+
+                    return (
+                      <article
+                        key={ability.id}
+                        className="flex flex-col justify-between rounded-2xl border border-white/[0.08] bg-[#13161D] p-5"
                       >
-                        Lv. rec. {dungeon.recommendedLevel}+
-                      </span>
-                      <span className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#0C0E12] px-2.5 py-1 font-mono text-[11px] tabular-nums text-[#CBD5E1]">
-                        <Coins className="h-3 w-3 text-[#38BDF8]" />
-                        +{formatNumber(dungeon.rewardCoins)}
-                      </span>
-                      <span className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#0C0E12] px-2.5 py-1 font-mono text-[11px] tabular-nums text-[#CBD5E1]">
-                        +{formatNumber(dungeon.rewardXp)} XP
-                      </span>
-                    </div>
-                  </div>
+                        <div>
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <h4 className="font-display text-base font-bold text-[#F8FAFC]">
+                                {ability.name}
+                              </h4>
+                              <p className="mt-1.5 text-xs leading-relaxed text-[#94A3B8]">
+                                {ability.description}
+                              </p>
+                            </div>
+                            <span
+                              className={`shrink-0 rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold ${badge.className}`}
+                            >
+                              {badge.label}
+                            </span>
+                          </div>
 
-                  <div className="mt-5 flex items-center justify-between gap-3 border-t border-white/[0.06] pt-4">
-                    <span className="text-[11px] text-[#64748B]">
-                      {meta.meetsLevel ? 'Pregătit pentru raid' : 'Dificultate ridicată'}
-                    </span>
-                    <button
-                      type="button"
-                      disabled={enteringDungeonId !== null}
-                      onClick={() => void handleEnterDungeon(dungeon)}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#F8FAFC] px-4 py-2 text-xs font-semibold text-[#0C0E12] transition-colors hover:bg-[#E2E8F0] disabled:opacity-60"
-                    >
-                      {isEntering ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <Swords className="h-3.5 w-3.5" />
-                      )}
-                      Intră în Raid
-                    </button>
-                  </div>
-                </article>
-              );
-            })}
+                          <div className="mt-4 flex flex-wrap items-center gap-2 text-[11px]">
+                            <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.07] bg-[#0C0E12] px-2.5 py-1 font-mono text-[#CBD5E1]">
+                              <Droplets className="h-3 w-3 text-[#38BDF8]" />
+                              {ability.manaCost > 0 ? `${ability.manaCost} Mană` : 'Fără mană'}
+                            </span>
+                            <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.07] bg-[#0C0E12] px-2.5 py-1 font-mono text-[#CBD5E1]">
+                              <Timer className="h-3 w-3 text-[#94A3B8]" />
+                              {ability.cooldownSec > 0
+                                ? `Recărcare ${formatDurationRo(ability.cooldownSec)}`
+                                : 'Permanentă'}
+                            </span>
+                            <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.07] bg-[#0C0E12] px-2.5 py-1 font-mono text-[#94A3B8]">
+                              Deblocare: Niv. {ability.unlockLevel}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.07] pt-4">
+                          <div className="flex items-center gap-2.5">
+                            <span className="font-mono text-xs font-semibold text-[#CBD5E1]">
+                              Rang {ability.rank}/{ability.maxRank}
+                            </span>
+                            <div className="flex items-center gap-1">
+                              {Array.from({ length: ability.maxRank }, (_, index) => (
+                                <span
+                                  key={index}
+                                  className={`h-1.5 w-4 rounded-full ${
+                                    index < ability.rank ? 'bg-[#38BDF8]' : 'bg-white/[0.1]'
+                                  }`}
+                                />
+                              ))}
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            disabled={!canUpgrade || upgradingAbilityId !== null}
+                            onClick={() => void handleUpgradeAbility(ability.id, ability.name)}
+                            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors ${
+                              canUpgrade
+                                ? 'bg-[#38BDF8] text-[#071018] hover:bg-[#7DD3FC]'
+                                : 'cursor-not-allowed border border-white/[0.08] bg-white/[0.04] text-[#64748B]'
+                            }`}
+                          >
+                            {isUpgrading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                            {isMaxed
+                              ? 'Rang maxim'
+                              : !rpgEnabled
+                                ? 'Necesită server'
+                                : 'Îmbunătățește (1 punct)'}
+                          </button>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              </section>
+
+              {/* Class-specific equipment preview */}
+              <section className="rounded-2xl border border-white/[0.08] bg-[#13161D] p-6">
+                <div className="mb-4">
+                  <h3 className="font-display text-base font-bold text-[#F8FAFC]">
+                    Previzualizare echipament specific · {inspectedClass.name}
+                  </h3>
+                  <p className="mt-0.5 text-xs text-[#94A3B8]">
+                    Exemple de arme și armuri dedicate acestei clase ce pot fi obținute în temnițe
+                    sau prin profesii.
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  {CLASS_GEAR_PREVIEWS[inspectedClass.id].map((item) => (
+                    <ItemCard key={item.id} item={item} variant="full" />
+                  ))}
+                </div>
+              </section>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* ── SKILL TREE TAB ────────────────────────────────────────────────── */}
+      {subTab === 'skill-tree' && inspectedClass && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {profile.classes.map((cls) => {
+                const active = cls.id === inspectedClass.id;
+                return (
+                  <button
+                    key={cls.id}
+                    type="button"
+                    onClick={() => setInspectedClassId(cls.id)}
+                    className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors ${
+                      active
+                        ? 'border-[#38BDF8]/40 bg-[#38BDF8]/12 text-[#7DD3FC]'
+                        : 'border-white/[0.08] bg-[#13161D] text-[#94A3B8] hover:text-[#F8FAFC]'
+                    }`}
+                  >
+                    <ClassIcon classId={cls.id} className="h-3.5 w-3.5" />
+                    <span>{cls.name}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
+
+          <SkillTreeCanvas
+            classNameTitle={`Arbore de abilități · ${inspectedClass.name}`}
+            branches={skillTreeData.branches}
+            nodes={skillTreeData.nodes}
+            availablePoints={skillPoints}
+            playerLevel={user.level}
+            integrationAvailable={rpgEnabled && inspectedClass.id === profile.rpgClass}
+            integrationUnavailableReason={
+              inspectedClass.id !== profile.rpgClass
+                ? 'Activează mai întâi această clasă pentru a investi puncte în arborele ei.'
+                : 'Integrarea cu IceLegendsCore este indisponibilă momentan. Îmbunătățirile necesită conexiune activă cu serverul.'
+            }
+            onUpgradeNode={async (nodeId) => {
+              const node = skillTreeData.nodes.find((n) => n.id === nodeId);
+              await handleUpgradeAbility(nodeId, node?.name);
+            }}
+          />
         </div>
       )}
     </div>

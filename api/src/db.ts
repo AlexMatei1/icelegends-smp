@@ -1,18 +1,24 @@
-import { randomInt } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import bcrypt from 'bcryptjs';
+import {
+  getRpgClassById,
+  isValidRpgClassId,
+  RPG_CLASSES,
+  RPG_COLLECTIONS,
+  RPG_DUNGEONS,
+  type RarityId,
+  type RpgAbilityDef,
+  type RpgClassDef,
+  type RpgClassId,
+  type RpgStatsDto,
+} from './catalog.js';
 
 export type UserRole = 'player' | 'mod' | 'admin' | 'owner';
 export type MarketCategory = 'gear' | 'resources' | 'relics';
-export type MarketRarity = 'common' | 'rare' | 'epic' | 'legendary';
-export type RpgClassId = 'warden' | 'berserker' | 'mage' | 'ranger' | 'alchemist';
-export type RpgAbilityType = 'active' | 'passive';
-
-export const RPG_CLASS_IDS = ['warden', 'berserker', 'mage', 'ranger', 'alchemist'] as const;
-export const MAX_ABILITY_RANK = 5;
-export const XP_PER_LEVEL = 500;
+export type ChatChannel = 'global' | 'guild' | 'private';
+export type ChatSource = 'web' | 'minecraft';
 
 export const ROLE_LEVEL: Record<UserRole, number> = {
   player: 0,
@@ -21,64 +27,47 @@ export const ROLE_LEVEL: Record<UserRole, number> = {
   owner: 3,
 };
 
+export interface BootstrapOwnerConfig {
+  username?: string;
+  password?: string;
+}
+
 export interface UserDto {
   id: number;
   username: string;
   role: UserRole;
   coins: number;
+  bankCoins: number;
+  reservedCoins: number;
   level: number;
   xp: number;
   playtimeHours: number;
   dailyClaimed: boolean;
   online: boolean;
+  clanId: number | null;
   clanName: string | null;
   vaultCount: number;
   rpgClass: RpgClassId;
   skillPoints: number;
+  minecraftUuid: string | null;
+  minecraftName: string | null;
+  minecraftLinked: boolean;
+  lastSyncAt: string | null;
+  stats: Record<string, unknown> | null;
+  equipment: Record<string, unknown> | null;
+  professions: Record<string, unknown> | null;
 }
 
-export interface RpgStatsDto {
-  hp: number;
-  defense: number;
-  strength: number;
-  critChance: number;
-  mana: number;
-  speed: number;
-}
-
-export interface RpgAbilityDef {
-  id: string;
-  name: string;
-  type: RpgAbilityType;
-  manaCost: number;
-  cooldownSec: number;
-  description: string;
-  maxRank: number;
+export interface InternalUserRecord extends UserDto {
+  tokenVersion: number;
 }
 
 export interface RpgAbilityDto extends RpgAbilityDef {
   rank: number;
 }
 
-export interface RpgClassDef {
-  id: RpgClassId;
-  name: string;
-  role: string;
-  description: string;
-  baseStats: RpgStatsDto;
-  abilities: RpgAbilityDef[];
-}
-
 export interface RpgClassDto extends Omit<RpgClassDef, 'abilities'> {
   abilities: RpgAbilityDto[];
-}
-
-export interface RpgCollectionDef {
-  id: string;
-  name: string;
-  category: string;
-  goals: number[];
-  rewardText: string;
 }
 
 export interface RpgCollectionDto {
@@ -91,29 +80,16 @@ export interface RpgCollectionDto {
   rewardText: string;
 }
 
-export interface RpgLootEntry {
-  name: string;
-  rarity: MarketRarity;
-  mcItem: string;
-}
-
-export interface RpgDungeonDef {
-  id: string;
-  name: string;
-  bossName: string;
-  recommendedLevel: number;
-  rewardCoins: number;
-  rewardXp: number;
-  lootPool: RpgLootEntry[];
-}
-
 export interface RpgDungeonDto {
   id: string;
   name: string;
   bossName: string;
+  difficulty: 'normal' | 'eroic' | 'mitic';
+  partySize: string;
   recommendedLevel: number;
-  rewardCoins: number;
+  rewardGalbeni: number;
   rewardXp: number;
+  mechanics: string[];
   activeRun: boolean;
 }
 
@@ -121,372 +97,265 @@ export interface RpgProfileDto {
   rpgClass: RpgClassId;
   skillPoints: number;
   stats: RpgStatsDto;
+  equipment: Record<string, unknown> | null;
   classes: RpgClassDto[];
+  skillTree: RpgClassDef['skillTree'];
   collections: RpgCollectionDto[];
   dungeons: RpgDungeonDto[];
 }
 
-export const RPG_CLASSES: readonly RpgClassDef[] = [
-  {
-    id: 'warden',
-    name: 'Glacial Warden',
-    role: 'Tank / Frost Shield',
-    description:
-      'Gardian neclintit al ghețurilor veșnice. Excelent la absorbirea daunelor, controlul mulțimilor și protejarea aliaților cu scuturi criogenice.',
-    baseStats: { hp: 180, defense: 90, strength: 45, critChance: 10, mana: 80, speed: 95 },
-    abilities: [
-      {
-        id: 'frost-bulwark',
-        name: 'Frost Bulwark',
-        type: 'active',
-        manaCost: 20,
-        cooldownSec: 12,
-        description: 'Ridică un scut de gheață care absoarbe daunele primite timp de 6 secunde.',
-        maxRank: MAX_ABILITY_RANK,
-      },
-      {
-        id: 'permafrost-slam',
-        name: 'Permafrost Slam',
-        type: 'active',
-        manaCost: 30,
-        cooldownSec: 16,
-        description: 'Lovește solul și îngheață inamicii din jur, încetinindu-i cu daune de zonă.',
-        maxRank: MAX_ABILITY_RANK,
-      },
-      {
-        id: 'glacial-taunt',
-        name: 'Glacial Taunt',
-        type: 'active',
-        manaCost: 25,
-        cooldownSec: 18,
-        description: 'Atrage atenția monștrilor și șefilor de temniță într-o rază de 10 blocuri.',
-        maxRank: MAX_ABILITY_RANK,
-      },
-      {
-        id: 'cryo-aegis',
-        name: 'Cryo Aegis',
-        type: 'passive',
-        manaCost: 0,
-        cooldownSec: 0,
-        description: 'Regenerează pasiv scutul criogenic și crește rezistența la lovituri critice.',
-        maxRank: MAX_ABILITY_RANK,
-      },
-    ],
-  },
-  {
-    id: 'berserker',
-    name: 'Ember Berserker',
-    role: 'Melee DPS',
-    description:
-      'Războinic al jarului vulcanic specializat în daune fizice devastatoare, atacuri rapide și execuții critice la distanță mică.',
-    baseStats: { hp: 135, defense: 45, strength: 95, critChance: 28, mana: 60, speed: 112 },
-    abilities: [
-      {
-        id: 'molten-cleave',
-        name: 'Molten Cleave',
-        type: 'active',
-        manaCost: 15,
-        cooldownSec: 8,
-        description: 'Lovitură circulară aprinsă care arde și rănește toți inamicii din față.',
-        maxRank: MAX_ABILITY_RANK,
-      },
-      {
-        id: 'bloodlust-surge',
-        name: 'Bloodlust Surge',
-        type: 'passive',
-        manaCost: 0,
-        cooldownSec: 0,
-        description: 'Crește forța și șansa de lovitură critică atunci când viața scade sub 50%.',
-        maxRank: MAX_ABILITY_RANK,
-      },
-      {
-        id: 'ash-leap',
-        name: 'Ash Leap',
-        type: 'active',
-        manaCost: 20,
-        cooldownSec: 10,
-        description: 'Salt exploziv spre țintă care lasă în urmă o undă de cenușă incandescentă.',
-        maxRank: MAX_ABILITY_RANK,
-      },
-      {
-        id: 'inferno-execution',
-        name: 'Inferno Execution',
-        type: 'active',
-        manaCost: 35,
-        cooldownSec: 22,
-        description: 'Lovitură finală cu daune critice masive împotriva inamicilor slăbiți.',
-        maxRank: MAX_ABILITY_RANK,
-      },
-    ],
-  },
-  {
-    id: 'mage',
-    name: 'Frostweaver Mage',
-    role: 'Arcane / Mana DPS',
-    description:
-      'Arhimag al furtunii arctice cu rezervă uriașă de mană, capabil să spulbere valuri întregi de inamici prin vrăji elementale.',
-    baseStats: { hp: 100, defense: 30, strength: 35, critChance: 18, mana: 200, speed: 102 },
-    abilities: [
-      {
-        id: 'ice-lance',
-        name: 'Ice Lance',
-        type: 'active',
-        manaCost: 18,
-        cooldownSec: 4,
-        description: 'Lansează o suliță de gheață ascuțită care străpunge armura adversarului.',
-        maxRank: MAX_ABILITY_RANK,
-      },
-      {
-        id: 'blizzard-nova',
-        name: 'Blizzard Nova',
-        type: 'active',
-        manaCost: 45,
-        cooldownSec: 16,
-        description: 'Declanșează un viscol localizat ce îngheață și sfâșie inamicii din zonă.',
-        maxRank: MAX_ABILITY_RANK,
-      },
-      {
-        id: 'blink-step',
-        name: 'Blink Step',
-        type: 'active',
-        manaCost: 25,
-        cooldownSec: 9,
-        description: 'Teleportare scurtă printr-un vârtej arcanic pentru eschivă instantanee.',
-        maxRank: MAX_ABILITY_RANK,
-      },
-      {
-        id: 'arcane-tempest',
-        name: 'Arcane Tempest',
-        type: 'passive',
-        manaCost: 0,
-        cooldownSec: 0,
-        description: 'Amplifică regenerarea de mană și puterea vrăjilor după fiecare lovitură.',
-        maxRank: MAX_ABILITY_RANK,
-      },
-    ],
-  },
-  {
-    id: 'ranger',
-    name: 'Shadow Ranger',
-    role: 'Bow / Speed DPS',
-    description:
-      'Vânător agil al pădurilor boreale, maestru al arcului, al vitezei de mișcare și al ambuscadelor critice de la distanță.',
-    baseStats: { hp: 112, defense: 38, strength: 72, critChance: 34, mana: 90, speed: 138 },
-    abilities: [
-      {
-        id: 'piercing-volley',
-        name: 'Piercing Volley',
-        type: 'active',
-        manaCost: 20,
-        cooldownSec: 7,
-        description: 'Trage o salvă rapidă de săgeți care trec prin mai multe ținte aliniate.',
-        maxRank: MAX_ABILITY_RANK,
-      },
-      {
-        id: 'frost-trap',
-        name: 'Frost Trap',
-        type: 'active',
-        manaCost: 22,
-        cooldownSec: 14,
-        description: 'Plasează o capcană de brumă care imobilizează inamicii la contact.',
-        maxRank: MAX_ABILITY_RANK,
-      },
-      {
-        id: 'wind-dash',
-        name: 'Wind Dash',
-        type: 'active',
-        manaCost: 15,
-        cooldownSec: 6,
-        description: 'Sprint rapid lateral care crește temporar viteza și șansa de eschivă.',
-        maxRank: MAX_ABILITY_RANK,
-      },
-      {
-        id: 'phantom-arrow',
-        name: 'Phantom Arrow',
-        type: 'passive',
-        manaCost: 0,
-        cooldownSec: 0,
-        description: 'Fiecare a patra săgeată devine spectrală, ignorând o parte din apărare.',
-        maxRank: MAX_ABILITY_RANK,
-      },
-    ],
-  },
-  {
-    id: 'alchemist',
-    name: 'Nordic Alchemist',
-    role: 'Support / Economy',
-    description:
-      'Creator de poțiuni runice și elixire rare. Echilibrat în luptă, aduce vindecare echipei și bonusuri de noroc și drop-uri.',
-    baseStats: { hp: 128, defense: 58, strength: 52, critChance: 16, mana: 140, speed: 108 },
-    abilities: [
-      {
-        id: 'healing-elixir',
-        name: 'Healing Elixir',
-        type: 'active',
-        manaCost: 28,
-        cooldownSec: 12,
-        description: 'Aruncă o fiolă vindecătoare ce reface viața utilizatorului și a aliaților.',
-        maxRank: MAX_ABILITY_RANK,
-      },
-      {
-        id: 'midas-brew',
-        name: 'Midas Brew',
-        type: 'passive',
-        manaCost: 0,
-        cooldownSec: 0,
-        description: 'Oferă bonus pasiv de noroc pentru monede și pradă rară din temnițe.',
-        maxRank: MAX_ABILITY_RANK,
-      },
-      {
-        id: 'frost-vial',
-        name: 'Frost Vial',
-        type: 'active',
-        manaCost: 20,
-        cooldownSec: 9,
-        description: 'Fiola criogenică reduce armura țintei și aplică efectul de îngheț.',
-        maxRank: MAX_ABILITY_RANK,
-      },
-      {
-        id: 'philosophers-aura',
-        name: "Philosopher's Aura",
-        type: 'passive',
-        manaCost: 0,
-        cooldownSec: 0,
-        description: 'Emană o aură alchimică ce crește regenerarea și eficiența poțiunilor.',
-        maxRank: MAX_ABILITY_RANK,
-      },
-    ],
-  },
-];
+export interface MarketItemDto {
+  id: string;
+  name: string;
+  category: MarketCategory;
+  rarity: RarityId;
+  price: number;
+  seller: string;
+  isPlayerListing: boolean;
+}
 
-export const RPG_COLLECTIONS: readonly RpgCollectionDef[] = [
-  {
-    id: 'combat-dungeons',
-    name: 'Explorator de Temnițe',
-    category: 'Combat',
-    goals: [5, 15, 30, 50, 100],
-    rewardText: '+1 Punct Abilitate & Cufăr Rar',
-  },
-  {
-    id: 'combat-bosses',
-    name: 'Vânător de Șefi',
-    category: 'Combat',
-    goals: [3, 10, 25, 50, 100],
-    rewardText: '+5% Crit & Relicvă Glacială',
-  },
-  {
-    id: 'mining-frost-ores',
-    name: 'Minereuri Glaciale',
-    category: 'Mining',
-    goals: [25, 75, 150, 300, 600],
-    rewardText: '+10 Defense & Târnăcop Runic',
-  },
-  {
-    id: 'alchemy-nordic-brews',
-    name: 'Elixire Nordice',
-    category: 'Alchemy',
-    goals: [10, 25, 60, 120, 250],
-    rewardText: '+15 Mana & Bonus Noroc',
-  },
-  {
-    id: 'economy-ice-market',
-    name: 'Negustor al Nordului',
-    category: 'Economy',
-    goals: [5, 15, 40, 80, 150],
-    rewardText: '+500 Monede Bonus',
-  },
-  {
-    id: 'exploration-peaks',
-    name: 'Vârfurile Înghețate',
-    category: 'Exploration',
-    goals: [5, 12, 25, 50, 100],
-    rewardText: '+5 Speed & Titlu Arctic',
-  },
-];
+export interface VaultItemDto {
+  id: number;
+  itemName: string;
+  rarity: string;
+  quantity: number;
+  createdAt: string;
+}
 
-export const RPG_DUNGEONS: readonly RpgDungeonDef[] = [
-  {
-    id: 'frost-cavern',
-    name: 'Caverna Înghețată',
-    bossName: 'Yetiul de Cristal',
-    recommendedLevel: 1,
-    rewardCoins: 350,
-    rewardXp: 180,
-    lootPool: [
-      { name: 'Cască din Gheață Runică', rarity: 'rare', mcItem: 'diamond_helmet' },
-      { name: 'Colț de Yeti Înghețat', rarity: 'rare', mcItem: 'prismarine_shard' },
-      { name: 'Mantia Viforului', rarity: 'epic', mcItem: 'elytra' },
-    ],
-  },
-  {
-    id: 'obsidian-crypt',
-    name: 'Cripta de Obsidian',
-    bossName: 'Cavalerul de Cenușă',
-    recommendedLevel: 5,
-    rewardCoins: 750,
-    rewardXp: 340,
-    lootPool: [
-      { name: 'Sabia Jarului Negru', rarity: 'rare', mcItem: 'diamond_sword' },
-      { name: 'Platoșă de Obsidian Runic', rarity: 'epic', mcItem: 'netherite_chestplate' },
-      { name: 'Nucleu Vulcanic', rarity: 'legendary', mcItem: 'nether_star' },
-    ],
-  },
-  {
-    id: 'glacial-citadel',
-    name: 'Citadela Glacială',
-    bossName: 'Arhontele Boreal',
-    recommendedLevel: 10,
-    rewardCoins: 1400,
-    rewardXp: 580,
-    lootPool: [
-      { name: 'Tridentul Furtunii Arctice', rarity: 'epic', mcItem: 'trident' },
-      { name: 'Coroana Arhontelui', rarity: 'legendary', mcItem: 'netherite_helmet' },
-      { name: 'Inima Ghețarului', rarity: 'legendary', mcItem: 'heart_of_the_sea' },
-    ],
-  },
-  {
-    id: 'ember-throne',
-    name: 'Tronul de Jar',
-    bossName: 'Dragonul de Bazalt',
-    recommendedLevel: 15,
-    rewardCoins: 2500,
-    rewardXp: 950,
-    lootPool: [
-      { name: 'Secera Infernală', rarity: 'legendary', mcItem: 'netherite_sword' },
-      { name: 'Totemul Phoenixului', rarity: 'legendary', mcItem: 'totem_of_undying' },
-      { name: 'Sufletul Dragonului', rarity: 'legendary', mcItem: 'dragon_breath' },
-    ],
-  },
-];
+export interface ChatMessageDto {
+  id: number;
+  username: string;
+  role: string;
+  text: string;
+  channel: ChatChannel;
+  source: ChatSource;
+  guildId: number | null;
+  recipientUserId: number | null;
+  createdAt: string;
+}
 
-const RPG_CLASS_MAP = new Map<RpgClassId, RpgClassDef>(RPG_CLASSES.map((cls) => [cls.id, cls]));
-const RPG_ABILITY_MAP = new Map<string, { classDef: RpgClassDef; ability: RpgAbilityDef }>();
-for (const cls of RPG_CLASSES) {
-  for (const ability of cls.abilities) {
-    RPG_ABILITY_MAP.set(ability.id, { classDef: cls, ability });
+export interface ClanDto {
+  id: number;
+  name: string;
+  tag: string;
+  leader: string;
+  description: string;
+  members: number;
+  level: number;
+  xp: number;
+  bankEnabled: false;
+}
+
+export interface BountyDto {
+  id: number;
+  target: string;
+  placer: string;
+  amount: number;
+}
+
+export interface ActivityDto {
+  id: number;
+  text: string;
+  createdAt: string;
+}
+
+export interface AdminPlayerDto {
+  id: number;
+  username: string;
+  role: UserRole;
+  coins: number;
+  bankCoins: number;
+  reservedCoins: number;
+  level: number;
+  online: boolean;
+  minecraftUuid: string | null;
+  minecraftName: string | null;
+  minecraftLinked: boolean;
+}
+
+export interface AuditLogInput {
+  actorUserId: number | null;
+  actorName: string;
+  actorRole: string;
+  action: string;
+  targetType: string;
+  targetId?: string | null;
+  details?: Record<string, unknown> | null;
+}
+
+interface RawUserRow {
+  id: number;
+  username: string;
+  role: UserRole;
+  coins: number;
+  bank_coins: number;
+  reserved_coins: number;
+  level: number;
+  xp: number;
+  playtime_hours: number;
+  daily_claimed_at: string | null;
+  online: number;
+  clan_id: number | null;
+  clan_name: string | null;
+  vault_count: number;
+  rpg_class: string;
+  skill_points: number;
+  token_version: number;
+  minecraft_uuid: string | null;
+  minecraft_name: string | null;
+  stats_json: string | null;
+  equipment_json: string | null;
+  professions_json: string | null;
+  last_sync_at: string | null;
+}
+
+const SAFE_USERNAME_RE = /^[a-zA-Z0-9_]{3,16}$/;
+
+export function todayUtc(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+export function withTransaction<T>(db: DatabaseSync, fn: () => T): T {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const result = fn();
+    db.exec('COMMIT');
+    return result;
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
   }
 }
-const RPG_DUNGEON_MAP = new Map<string, RpgDungeonDef>(
-  RPG_DUNGEONS.map((dungeon) => [dungeon.id, dungeon]),
-);
 
-export function getRpgClassById(classId: RpgClassId): RpgClassDef {
-  return RPG_CLASS_MAP.get(classId) ?? RPG_CLASSES[0]!;
+export function isUniqueConstraintError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  return err.message.includes('UNIQUE constraint failed');
 }
 
-export function getRpgAbilityById(
-  abilityId: string,
-): { classDef: RpgClassDef; ability: RpgAbilityDef } | null {
-  return RPG_ABILITY_MAP.get(abilityId) ?? null;
+function safeParseJsonObject(raw: string | null): Record<string, unknown> | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed as Record<string, unknown>;
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
 
-export function getRpgDungeonById(dungeonId: string): RpgDungeonDef | null {
-  return RPG_DUNGEON_MAP.get(dungeonId) ?? null;
+function mapUserRow(row: RawUserRow): InternalUserRecord {
+  const rpgClass: RpgClassId = isValidRpgClassId(row.rpg_class) ? row.rpg_class : 'warden';
+  return {
+    id: row.id,
+    username: row.username,
+    role: row.role,
+    coins: row.coins,
+    bankCoins: row.bank_coins ?? 0,
+    reservedCoins: row.reserved_coins ?? 0,
+    level: row.level,
+    xp: row.xp,
+    playtimeHours: row.playtime_hours,
+    dailyClaimed: row.daily_claimed_at === todayUtc(),
+    online: row.online === 1,
+    clanId: row.clan_id ?? null,
+    clanName: row.clan_name ?? null,
+    vaultCount: row.vault_count,
+    rpgClass,
+    skillPoints: row.skill_points,
+    minecraftUuid: row.minecraft_uuid ?? null,
+    minecraftName: row.minecraft_name ?? null,
+    minecraftLinked: Boolean(row.minecraft_uuid),
+    lastSyncAt: row.last_sync_at ?? null,
+    stats: safeParseJsonObject(row.stats_json),
+    equipment: safeParseJsonObject(row.equipment_json),
+    professions: safeParseJsonObject(row.professions_json),
+    tokenVersion: row.token_version ?? 1,
+  };
 }
 
-export function pickDungeonLoot(dungeon: RpgDungeonDef): RpgLootEntry {
-  const index = randomInt(0, dungeon.lootPool.length);
-  return dungeon.lootPool[index] ?? dungeon.lootPool[0]!;
+export function toPublicUser(record: InternalUserRecord): UserDto {
+  const { tokenVersion: _tv, ...user } = record;
+  return user;
+}
+
+const USER_SELECT_SQL = `SELECT
+  u.id,
+  u.username,
+  u.role,
+  u.coins,
+  u.bank_coins,
+  u.reserved_coins,
+  u.level,
+  u.xp,
+  u.playtime_hours,
+  u.daily_claimed_at,
+  u.online,
+  u.clan_id,
+  u.rpg_class,
+  u.skill_points,
+  u.token_version,
+  u.minecraft_uuid,
+  u.minecraft_name,
+  u.stats_json,
+  u.equipment_json,
+  u.professions_json,
+  u.last_sync_at,
+  c.name AS clan_name,
+  COALESCE((SELECT SUM(v.quantity) FROM vault_items v WHERE v.user_id = u.id AND v.claimed = 0), 0) AS vault_count
+FROM users u
+LEFT JOIN clans c ON c.id = u.clan_id`;
+
+export function getInternalUserById(db: DatabaseSync, id: number): InternalUserRecord | null {
+  const row = db.prepare(`${USER_SELECT_SQL} WHERE u.id = ?`).get(id) as unknown as
+    | RawUserRow
+    | undefined;
+  return row ? mapUserRow(row) : null;
+}
+
+export function getUserById(db: DatabaseSync, id: number): UserDto | null {
+  const record = getInternalUserById(db, id);
+  return record ? toPublicUser(record) : null;
+}
+
+export function getUserByMinecraftUuid(db: DatabaseSync, uuid: string): UserDto | null {
+  const row = db.prepare(`${USER_SELECT_SQL} WHERE u.minecraft_uuid = ?`).get(uuid) as unknown as
+    | RawUserRow
+    | undefined;
+  return row ? toPublicUser(mapUserRow(row)) : null;
+}
+
+export function logActivity(db: DatabaseSync, text: string): ActivityDto {
+  const createdAt = new Date().toISOString();
+  const result = db
+    .prepare('INSERT INTO activity (text, created_at) VALUES (?, ?)')
+    .run(text, createdAt);
+  return {
+    id: Number(result.lastInsertRowid),
+    text,
+    createdAt,
+  };
+}
+
+export function writeAuditLog(db: DatabaseSync, entry: AuditLogInput): number {
+  const createdAt = new Date().toISOString();
+  const result = db
+    .prepare(
+      `INSERT INTO audit_logs (actor_user_id, actor_name, actor_role, action, target_type, target_id, details_json, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .run(
+      entry.actorUserId,
+      entry.actorName,
+      entry.actorRole,
+      entry.action,
+      entry.targetType,
+      entry.targetId ?? null,
+      entry.details ? JSON.stringify(entry.details) : null,
+      createdAt,
+    );
+  return Number(result.lastInsertRowid);
 }
 
 function computeCollectionProgress(current: number, goals: number[]): { tier: number; goal: number } {
@@ -506,6 +375,27 @@ function computeUserStats(
   activeClass: RpgClassDef,
   abilityRanks: Map<string, number>,
 ): RpgStatsDto {
+  if (user.stats) {
+    const s = user.stats;
+    if (
+      typeof s.hp === 'number' &&
+      typeof s.defense === 'number' &&
+      typeof s.strength === 'number' &&
+      typeof s.critChance === 'number' &&
+      typeof s.mana === 'number' &&
+      typeof s.speed === 'number'
+    ) {
+      return {
+        hp: s.hp,
+        defense: s.defense,
+        strength: s.strength,
+        critChance: s.critChance,
+        mana: s.mana,
+        speed: s.speed,
+      };
+    }
+  }
+
   const levelBonus = Math.max(0, user.level - 1);
   const upgradedRanks = activeClass.abilities.reduce((sum, ability) => {
     const rank = abilityRanks.get(ability.id) ?? 1;
@@ -547,10 +437,7 @@ export function getRpgProfileForUser(db: DatabaseSync, user: UserDto): RpgProfil
   const stats = computeUserStats(user, activeClass, abilityRanks);
 
   const classes: RpgClassDto[] = RPG_CLASSES.map((cls) => ({
-    id: cls.id,
-    name: cls.name,
-    role: cls.role,
-    description: cls.description,
+    ...cls,
     baseStats: { ...cls.baseStats },
     abilities: cls.abilities.map((ability) => ({
       ...ability,
@@ -576,9 +463,12 @@ export function getRpgProfileForUser(db: DatabaseSync, user: UserDto): RpgProfil
     id: dungeon.id,
     name: dungeon.name,
     bossName: dungeon.bossName,
+    difficulty: dungeon.difficulty,
+    partySize: dungeon.partySize,
     recommendedLevel: dungeon.recommendedLevel,
-    rewardCoins: dungeon.rewardCoins,
+    rewardGalbeni: dungeon.rewardGalbeni,
     rewardXp: dungeon.rewardXp,
+    mechanics: [...dungeon.mechanics],
     activeRun: activeDungeons.has(dungeon.id),
   }));
 
@@ -586,158 +476,30 @@ export function getRpgProfileForUser(db: DatabaseSync, user: UserDto): RpgProfil
     rpgClass: activeClass.id,
     skillPoints: user.skillPoints,
     stats,
+    equipment: user.equipment,
     classes,
+    skillTree: activeClass.skillTree,
     collections,
     dungeons,
   };
 }
 
-export interface MarketItemDto {
-  id: string;
-  name: string;
-  category: MarketCategory;
-  rarity: MarketRarity;
-  price: number;
-  seller: string;
-  isPlayerListing: boolean;
+function getColumnSet(db: DatabaseSync, tableName: string): Set<string> {
+  const rows = db.prepare(`PRAGMA table_info(${tableName})`).all() as Array<{ name: string }>;
+  return new Set(rows.map((r) => r.name));
 }
 
-export interface VaultItemDto {
-  id: number;
-  itemName: string;
-  rarity: string;
-  quantity: number;
-  createdAt: string;
-}
-
-export interface ChatMessageDto {
-  id: number;
-  username: string;
-  role: string;
-  text: string;
-  createdAt: string;
-}
-
-export interface ClanDto {
-  id: number;
-  name: string;
-  tag: string;
-  leader: string;
-  members: number;
-  level: number;
-}
-
-export interface BountyDto {
-  id: number;
-  target: string;
-  placer: string;
-  amount: number;
-}
-
-export interface ActivityDto {
-  id: number;
-  text: string;
-  createdAt: string;
-}
-
-export interface AdminPlayerDto {
-  username: string;
-  role: string;
-  coins: number;
-  online: boolean;
-}
-
-interface RawUserRow {
-  id: number;
-  username: string;
-  role: UserRole;
-  coins: number;
-  level: number;
-  xp: number;
-  playtime_hours: number;
-  daily_claimed_at: string | null;
-  online: number;
-  clan_name: string | null;
-  vault_count: number;
-  rpg_class: RpgClassId;
-  skill_points: number;
-}
-
-export function todayUtc(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
-export function withTransaction<T>(db: DatabaseSync, fn: () => T): T {
-  db.exec('BEGIN IMMEDIATE');
-  try {
-    const result = fn();
-    db.exec('COMMIT');
-    return result;
-  } catch (err) {
-    db.exec('ROLLBACK');
-    throw err;
+function addColumnIfMissing(
+  db: DatabaseSync,
+  tableName: string,
+  colSet: Set<string>,
+  columnName: string,
+  definition: string,
+): void {
+  if (!colSet.has(columnName)) {
+    db.exec(`ALTER TABLE ${tableName} ADD COLUMN ${columnName} ${definition}`);
+    colSet.add(columnName);
   }
-}
-
-export function isUniqueConstraintError(err: unknown): boolean {
-  if (!(err instanceof Error)) return false;
-  return err.message.includes('UNIQUE constraint failed');
-}
-
-function mapUserRow(row: RawUserRow): UserDto {
-  return {
-    id: row.id,
-    username: row.username,
-    role: row.role,
-    coins: row.coins,
-    level: row.level,
-    xp: row.xp,
-    playtimeHours: row.playtime_hours,
-    dailyClaimed: row.daily_claimed_at === todayUtc(),
-    online: row.online === 1,
-    clanName: row.clan_name ?? null,
-    vaultCount: row.vault_count,
-    rpgClass: RPG_CLASS_MAP.has(row.rpg_class) ? row.rpg_class : 'warden',
-    skillPoints: row.skill_points,
-  };
-}
-
-export function getUserById(db: DatabaseSync, id: number): UserDto | null {
-  const row = db
-    .prepare(
-      `SELECT
-        u.id,
-        u.username,
-        u.role,
-        u.coins,
-        u.level,
-        u.xp,
-        u.playtime_hours,
-        u.daily_claimed_at,
-        u.online,
-        u.rpg_class,
-        u.skill_points,
-        c.name AS clan_name,
-        COALESCE((SELECT SUM(v.quantity) FROM vault_items v WHERE v.user_id = u.id AND v.claimed = 0), 0) AS vault_count
-      FROM users u
-      LEFT JOIN clans c ON c.id = u.clan_id
-      WHERE u.id = ?`,
-    )
-    .get(id) as unknown as RawUserRow | undefined;
-
-  return row ? mapUserRow(row) : null;
-}
-
-export function logActivity(db: DatabaseSync, text: string): ActivityDto {
-  const createdAt = new Date().toISOString();
-  const result = db
-    .prepare('INSERT INTO activity (text, created_at) VALUES (?, ?)')
-    .run(text, createdAt);
-  return {
-    id: Number(result.lastInsertRowid),
-    text,
-    createdAt,
-  };
 }
 
 function initSchema(db: DatabaseSync): void {
@@ -752,7 +514,10 @@ function initSchema(db: DatabaseSync): void {
       tag TEXT NOT NULL UNIQUE COLLATE NOCASE,
       leader TEXT NOT NULL,
       members INTEGER NOT NULL DEFAULT 1,
-      level INTEGER NOT NULL DEFAULT 1
+      level INTEGER NOT NULL DEFAULT 1,
+      description TEXT NOT NULL DEFAULT '',
+      xp INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT
     );
 
     CREATE TABLE IF NOT EXISTS users (
@@ -760,15 +525,24 @@ function initSchema(db: DatabaseSync): void {
       username TEXT NOT NULL UNIQUE COLLATE NOCASE,
       password_hash TEXT NOT NULL,
       role TEXT NOT NULL DEFAULT 'player' CHECK (role IN ('player', 'mod', 'admin', 'owner')),
-      coins INTEGER NOT NULL DEFAULT 2500 CHECK (coins >= 0),
+      coins INTEGER NOT NULL DEFAULT 0 CHECK (coins >= 0),
+      bank_coins INTEGER NOT NULL DEFAULT 0 CHECK (bank_coins >= 0),
+      reserved_coins INTEGER NOT NULL DEFAULT 0 CHECK (reserved_coins >= 0),
       level INTEGER NOT NULL DEFAULT 1,
       xp INTEGER NOT NULL DEFAULT 0,
       playtime_hours INTEGER NOT NULL DEFAULT 0,
       daily_claimed_at TEXT,
-      online INTEGER NOT NULL DEFAULT 1,
+      online INTEGER NOT NULL DEFAULT 0,
       clan_id INTEGER REFERENCES clans(id) ON DELETE SET NULL,
       rpg_class TEXT NOT NULL DEFAULT 'warden' CHECK (rpg_class IN ('warden', 'berserker', 'mage', 'ranger', 'alchemist')),
-      skill_points INTEGER NOT NULL DEFAULT 3 CHECK (skill_points >= 0),
+      skill_points INTEGER NOT NULL DEFAULT 0 CHECK (skill_points >= 0),
+      token_version INTEGER NOT NULL DEFAULT 1,
+      minecraft_uuid TEXT,
+      minecraft_name TEXT,
+      stats_json TEXT,
+      equipment_json TEXT,
+      professions_json TEXT,
+      last_sync_at TEXT,
       created_at TEXT NOT NULL
     );
 
@@ -801,7 +575,7 @@ function initSchema(db: DatabaseSync): void {
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
       category TEXT NOT NULL CHECK (category IN ('gear', 'resources', 'relics')),
-      rarity TEXT NOT NULL CHECK (rarity IN ('common', 'rare', 'epic', 'legendary')),
+      rarity TEXT NOT NULL,
       price INTEGER NOT NULL CHECK (price > 0),
       seller TEXT NOT NULL,
       is_player_listing INTEGER NOT NULL DEFAULT 0,
@@ -824,6 +598,10 @@ function initSchema(db: DatabaseSync): void {
       username TEXT NOT NULL,
       role TEXT NOT NULL,
       text TEXT NOT NULL,
+      channel TEXT NOT NULL DEFAULT 'global',
+      source TEXT NOT NULL DEFAULT 'web',
+      guild_id INTEGER,
+      recipient_user_id INTEGER,
       created_at TEXT NOT NULL
     );
 
@@ -841,131 +619,342 @@ function initSchema(db: DatabaseSync): void {
       created_at TEXT NOT NULL
     );
 
-    CREATE INDEX IF NOT EXISTS idx_vault_user_claimed ON vault_items(user_id, claimed);
-    CREATE INDEX IF NOT EXISTS idx_chat_id ON chat_messages(id DESC);
-    CREATE INDEX IF NOT EXISTS idx_activity_id ON activity(id DESC);
-    CREATE INDEX IF NOT EXISTS idx_user_dungeons_user_status ON user_dungeons(user_id, dungeon_id, status);
+    CREATE TABLE IF NOT EXISTS revoked_tokens (
+      jti TEXT PRIMARY KEY,
+      expires_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS minecraft_link_codes (
+      code TEXT PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      expires_at TEXT NOT NULL,
+      used_at TEXT,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS integration_state (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      online INTEGER,
+      version TEXT,
+      players_online INTEGER,
+      max_players INTEGER,
+      tps REAL,
+      mspt REAL,
+      cpu_usage REAL,
+      ram_used_mb INTEGER,
+      ram_max_mb INTEGER,
+      disk_usage_pct REAL,
+      temperature_c REAL,
+      loaded_chunks INTEGER,
+      entity_count INTEGER,
+      uptime_sec INTEGER,
+      backup_status TEXT,
+      capabilities_json TEXT NOT NULL DEFAULT '{}',
+      season_json TEXT,
+      last_heartbeat_at TEXT,
+      updated_at TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS integration_events (
+      event_id TEXT PRIMARY KEY,
+      event_type TEXT NOT NULL,
+      payload_json TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS catalog_snapshots (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      catalog_version TEXT NOT NULL,
+      payload_json TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS idempotency_keys (
+      key TEXT PRIMARY KEY,
+      user_id INTEGER,
+      route TEXT NOT NULL,
+      status_code INTEGER NOT NULL,
+      response_json TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS player_graves (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      external_id TEXT,
+      world TEXT NOT NULL,
+      x INTEGER NOT NULL,
+      y INTEGER NOT NULL,
+      z INTEGER NOT NULL,
+      item_count INTEGER NOT NULL DEFAULT 0,
+      expires_at TEXT,
+      recovered_at TEXT,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS deliveries (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      external_id TEXT,
+      item_name TEXT NOT NULL,
+      mc_item TEXT NOT NULL,
+      quantity INTEGER NOT NULL DEFAULT 1,
+      status TEXT NOT NULL DEFAULT 'pending',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS bank_transactions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      type TEXT NOT NULL,
+      amount INTEGER NOT NULL,
+      balance_after INTEGER NOT NULL,
+      note TEXT,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS auctions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      seller_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      seller_name TEXT NOT NULL,
+      item_name TEXT NOT NULL,
+      rarity TEXT NOT NULL,
+      current_bid INTEGER NOT NULL,
+      buyout_price INTEGER,
+      highest_bidder TEXT,
+      ends_at TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'active',
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS trades (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      initiator_name TEXT NOT NULL,
+      partner_name TEXT NOT NULL,
+      summary_json TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'completed',
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS guild_members (
+      guild_id INTEGER NOT NULL REFERENCES clans(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      role TEXT NOT NULL DEFAULT 'member',
+      joined_at TEXT NOT NULL,
+      PRIMARY KEY (guild_id, user_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS guild_invites (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      guild_id INTEGER NOT NULL REFERENCES clans(id) ON DELETE CASCADE,
+      invited_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      invited_by TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending',
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS territories (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      guild_id INTEGER REFERENCES clans(id) ON DELETE SET NULL,
+      guild_name TEXT,
+      world TEXT NOT NULL DEFAULT 'overworld',
+      chunk_count INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'neutral',
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS world_events (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      type TEXT NOT NULL,
+      description TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'scheduled',
+      starts_at TEXT,
+      ends_at TEXT,
+      payload_json TEXT,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS pvp_ratings (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      rating INTEGER NOT NULL DEFAULT 1000,
+      wins INTEGER NOT NULL DEFAULT 0,
+      losses INTEGER NOT NULL DEFAULT 0,
+      streak INTEGER NOT NULL DEFAULT 0,
+      mode TEXT NOT NULL DEFAULT '1v1',
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS pvp_matches (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      mode TEXT NOT NULL,
+      ranked INTEGER NOT NULL DEFAULT 0,
+      winner_name TEXT NOT NULL,
+      loser_name TEXT NOT NULL,
+      rating_delta INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS reports (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      reporter_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      reporter_name TEXT NOT NULL,
+      target_name TEXT NOT NULL,
+      category TEXT NOT NULL,
+      reason TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'open',
+      resolution_note TEXT,
+      resolved_by TEXT,
+      resolved_at TEXT,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS audit_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      actor_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      actor_name TEXT NOT NULL,
+      actor_role TEXT NOT NULL,
+      action TEXT NOT NULL,
+      target_type TEXT NOT NULL,
+      target_id TEXT,
+      details_json TEXT,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS content_drafts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      domain TEXT NOT NULL,
+      name TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'draft',
+      payload_json TEXT NOT NULL,
+      validation_errors_json TEXT,
+      created_by TEXT NOT NULL,
+      updated_by TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS content_versions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      domain TEXT NOT NULL,
+      draft_id INTEGER REFERENCES content_drafts(id) ON DELETE SET NULL,
+      version_number INTEGER NOT NULL,
+      payload_json TEXT NOT NULL,
+      published_by TEXT NOT NULL,
+      published_at TEXT NOT NULL
+    );
   `);
 
-  const userCols = db.prepare('PRAGMA table_info(users)').all() as Array<{ name: string }>;
-  const colNames = new Set(userCols.map((col) => col.name));
-  if (!colNames.has('rpg_class')) {
-    db.exec(
-      "ALTER TABLE users ADD COLUMN rpg_class TEXT NOT NULL DEFAULT 'warden' CHECK (rpg_class IN ('warden', 'berserker', 'mage', 'ranger', 'alchemist'))",
-    );
-  }
-  if (!colNames.has('skill_points')) {
-    db.exec(
-      'ALTER TABLE users ADD COLUMN skill_points INTEGER NOT NULL DEFAULT 3 CHECK (skill_points >= 0)',
-    );
-  }
+  // Additive migrations for existing databases
+  const userCols = getColumnSet(db, 'users');
+  addColumnIfMissing(
+    db,
+    'users',
+    userCols,
+    'rpg_class',
+    "TEXT NOT NULL DEFAULT 'warden' CHECK (rpg_class IN ('warden', 'berserker', 'mage', 'ranger', 'alchemist'))",
+  );
+  addColumnIfMissing(db, 'users', userCols, 'skill_points', 'INTEGER NOT NULL DEFAULT 0 CHECK (skill_points >= 0)');
+  addColumnIfMissing(db, 'users', userCols, 'bank_coins', 'INTEGER NOT NULL DEFAULT 0 CHECK (bank_coins >= 0)');
+  addColumnIfMissing(db, 'users', userCols, 'reserved_coins', 'INTEGER NOT NULL DEFAULT 0 CHECK (reserved_coins >= 0)');
+  addColumnIfMissing(db, 'users', userCols, 'token_version', 'INTEGER NOT NULL DEFAULT 1');
+  addColumnIfMissing(db, 'users', userCols, 'minecraft_uuid', 'TEXT');
+  addColumnIfMissing(db, 'users', userCols, 'minecraft_name', 'TEXT');
+  addColumnIfMissing(db, 'users', userCols, 'stats_json', 'TEXT');
+  addColumnIfMissing(db, 'users', userCols, 'equipment_json', 'TEXT');
+  addColumnIfMissing(db, 'users', userCols, 'professions_json', 'TEXT');
+  addColumnIfMissing(db, 'users', userCols, 'last_sync_at', 'TEXT');
+
+  const chatCols = getColumnSet(db, 'chat_messages');
+  addColumnIfMissing(db, 'chat_messages', chatCols, 'channel', "TEXT NOT NULL DEFAULT 'global'");
+  addColumnIfMissing(db, 'chat_messages', chatCols, 'source', "TEXT NOT NULL DEFAULT 'web'");
+  addColumnIfMissing(db, 'chat_messages', chatCols, 'guild_id', 'INTEGER');
+  addColumnIfMissing(db, 'chat_messages', chatCols, 'recipient_user_id', 'INTEGER');
+
+  const clanCols = getColumnSet(db, 'clans');
+  addColumnIfMissing(db, 'clans', clanCols, 'description', "TEXT NOT NULL DEFAULT ''");
+  addColumnIfMissing(db, 'clans', clanCols, 'xp', 'INTEGER NOT NULL DEFAULT 0');
+  addColumnIfMissing(db, 'clans', clanCols, 'created_at', 'TEXT');
+
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_vault_user_claimed ON vault_items(user_id, claimed);
+    CREATE INDEX IF NOT EXISTS idx_chat_id ON chat_messages(id DESC);
+    CREATE INDEX IF NOT EXISTS idx_chat_channel ON chat_messages(channel, id DESC);
+    CREATE INDEX IF NOT EXISTS idx_activity_id ON activity(id DESC);
+    CREATE INDEX IF NOT EXISTS idx_user_dungeons_user_status ON user_dungeons(user_id, dungeon_id, status);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_users_minecraft_uuid ON users(minecraft_uuid) WHERE minecraft_uuid IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS idx_graves_user_id ON player_graves(user_id, id DESC);
+    CREATE INDEX IF NOT EXISTS idx_deliveries_user_id ON deliveries(user_id, id DESC);
+    CREATE INDEX IF NOT EXISTS idx_audit_logs_id ON audit_logs(id DESC);
+    CREATE INDEX IF NOT EXISTS idx_reports_status ON reports(status, id DESC);
+    CREATE INDEX IF NOT EXISTS idx_content_drafts_domain ON content_drafts(domain, id DESC);
+    CREATE INDEX IF NOT EXISTS idx_content_versions_domain ON content_versions(domain, version_number DESC);
+  `);
 }
 
-function seedDatabase(db: DatabaseSync): void {
+export function bootstrapOwnerIfConfigured(
+  db: DatabaseSync,
+  config?: BootstrapOwnerConfig,
+): boolean {
+  const username = (config?.username ?? process.env.BOOTSTRAP_OWNER_USERNAME ?? '').trim();
+  const password = config?.password ?? process.env.BOOTSTRAP_OWNER_PASSWORD ?? '';
+
+  if (!username || !password) {
+    return false;
+  }
+
+  if (!SAFE_USERNAME_RE.test(username)) {
+    console.warn('[db] BOOTSTRAP_OWNER_USERNAME invalid; ignorat.');
+    return false;
+  }
+
+  if (password.length < 12) {
+    console.warn('[db] BOOTSTRAP_OWNER_PASSWORD trebuie să aibă cel puțin 12 caractere; ignorat.');
+    return false;
+  }
+
   const now = new Date().toISOString();
+  const existing = db
+    .prepare('SELECT id, username, role FROM users WHERE username = ? COLLATE NOCASE')
+    .get(username) as { id: number; username: string; role: UserRole } | undefined;
 
-  withTransaction(db, () => {
-    const clanCount = (db.prepare('SELECT COUNT(*) AS count FROM clans').get() as { count: number }).count;
-    if (clanCount === 0) {
-      const insertClan = db.prepare(
-        'INSERT INTO clans (name, tag, leader, members, level) VALUES (?, ?, ?, ?, ?)',
-      );
-      insertClan.run('FrostGuard', 'FRST', 'Admin', 12, 4);
-      insertClan.run('NordicWolves', 'WOLF', 'FrostArcher', 8, 3);
-      insertClan.run('GlacierBorn', 'GLAC', 'KairoMC', 5, 2);
+  if (existing) {
+    if (existing.role !== 'owner') {
+      db.prepare("UPDATE users SET role = 'owner' WHERE id = ?").run(existing.id);
+      writeAuditLog(db, {
+        actorUserId: null,
+        actorName: 'system',
+        actorRole: 'system',
+        action: 'owner_bootstrap_promote',
+        targetType: 'user',
+        targetId: String(existing.id),
+        details: { username: existing.username },
+      });
     }
+    return true;
+  }
 
-    const adminExists = db
-      .prepare('SELECT id FROM users WHERE username = ? COLLATE NOCASE')
-      .get('Admin') as { id: number } | undefined;
+  const passwordHash = bcrypt.hashSync(password, 10);
+  const result = db
+    .prepare(
+      `INSERT INTO users (username, password_hash, role, coins, bank_coins, reserved_coins, level, xp, playtime_hours, online, rpg_class, skill_points, token_version, created_at)
+       VALUES (?, ?, 'owner', 0, 0, 0, 1, 0, 0, 0, 'warden', 0, 1, ?)`,
+    )
+    .run(username, passwordHash, now);
 
-    if (!adminExists) {
-      const frostGuard = db
-        .prepare('SELECT id FROM clans WHERE name = ? COLLATE NOCASE')
-        .get('FrostGuard') as { id: number } | undefined;
-      const passwordHash = bcrypt.hashSync('IceLegends2026!', 10);
-
-      db.prepare(
-        `INSERT INTO users (username, password_hash, role, coins, level, xp, playtime_hours, daily_claimed_at, online, clan_id, rpg_class, skill_points, created_at)
-         VALUES (?, ?, 'owner', 25000, 14, 420, 86, NULL, 1, ?, 'warden', 5, ?)`,
-      ).run('Admin', passwordHash, frostGuard?.id ?? null, now);
-    }
-
-    const marketCount = (
-      db.prepare('SELECT COUNT(*) AS count FROM market_items').get() as { count: number }
-    ).count;
-    if (marketCount === 0) {
-      const insertItem = db.prepare(
-        `INSERT INTO market_items (id, name, category, rarity, price, seller, is_player_listing, mc_item)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      );
-      const items: Array<
-        [string, string, MarketCategory, MarketRarity, number, string, number, string]
-      > = [
-        ['frostblade-netherite', 'Sabie Frostblade Netherite', 'gear', 'legendary', 1800, 'IceMarket', 0, 'netherite_sword'],
-        ['elytra-glaciala', 'Elytra Glacială', 'gear', 'epic', 1400, 'IceMarket', 0, 'elytra'],
-        ['tarnacop-fortuna', 'Târnăcop Fortuna III', 'gear', 'rare', 750, 'IceMarket', 0, 'diamond_pickaxe'],
-        ['blocuri-diamant-x8', 'Pachet 8 Blocuri Diamant', 'resources', 'rare', 600, 'IceMarket', 0, 'diamond_block'],
-        ['lingouri-netherite-x4', 'Set 4 Lingouri Netherite', 'resources', 'epic', 950, 'IceMarket', 0, 'netherite_ingot'],
-        ['stack-lemn-molid', 'Stack Bușteni Molid', 'resources', 'common', 120, 'IceMarket', 0, 'spruce_log'],
-        ['totem-nemuririi', 'Totemul Nemuririi', 'relics', 'legendary', 1500, 'Admin', 1, 'totem_of_undying'],
-        ['far-arctic', 'Farul Arctic (Beacon)', 'relics', 'epic', 2100, 'IceMarket', 0, 'beacon'],
-      ];
-      for (const item of items) {
-        insertItem.run(...item);
-      }
-    }
-
-    const chatCount = (
-      db.prepare('SELECT COUNT(*) AS count FROM chat_messages').get() as { count: number }
-    ).count;
-    if (chatCount === 0) {
-      const insertChat = db.prepare(
-        'INSERT INTO chat_messages (username, role, text, created_at) VALUES (?, ?, ?, ?)',
-      );
-      const baseMs = Date.now() - 180_000;
-      insertChat.run(
-        'Admin',
-        'owner',
-        'Bine ați venit pe IceLegends SMP! Verifică piața și recompensa zilnică.',
-        new Date(baseMs).toISOString(),
-      );
-      insertChat.run(
-        'FrostArcher',
-        'mod',
-        'Evenimentul de minerit glacial începe diseară la 20:00.',
-        new Date(baseMs + 60_000).toISOString(),
-      );
-      insertChat.run(
-        'KairoMC',
-        'player',
-        'Clanul GlacierBorn recrutează constructori și exploratori!',
-        new Date(baseMs + 120_000).toISOString(),
-      );
-    }
-
-    const bountyCount = (
-      db.prepare('SELECT COUNT(*) AS count FROM bounties').get() as { count: number }
-    ).count;
-    if (bountyCount === 0) {
-      const insertBounty = db.prepare(
-        'INSERT INTO bounties (target, placer, amount, created_at) VALUES (?, ?, ?, ?)',
-      );
-      insertBounty.run('ShadowVex', 'Admin', 1200, now);
-      insertBounty.run('KairoMC', 'FrostArcher', 750, now);
-    }
-
-    const activityCount = (
-      db.prepare('SELECT COUNT(*) AS count FROM activity').get() as { count: number }
-    ).count;
-    if (activityCount === 0) {
-      const insertActivity = db.prepare('INSERT INTO activity (text, created_at) VALUES (?, ?)');
-      const baseMs = Date.now() - 240_000;
-      insertActivity.run('IceLegends SMP a pornit pe Paper 26.1.2.', new Date(baseMs).toISOString());
-      insertActivity.run('Clanul FrostGuard a atins nivelul 4.', new Date(baseMs + 60_000).toISOString());
-      insertActivity.run('Admin a listat Totemul Nemuririi în piață.', new Date(baseMs + 120_000).toISOString());
-    }
+  writeAuditLog(db, {
+    actorUserId: null,
+    actorName: 'system',
+    actorRole: 'system',
+    action: 'owner_bootstrap_create',
+    targetType: 'user',
+    targetId: String(result.lastInsertRowid),
+    details: { username },
   });
+
+  return true;
 }
 
 export function createDb(dbPath = './data/icelegends.sqlite'): DatabaseSync {
@@ -974,6 +963,5 @@ export function createDb(dbPath = './data/icelegends.sqlite'): DatabaseSync {
   }
   const db = new DatabaseSync(dbPath);
   initSchema(db);
-  seedDatabase(db);
   return db;
 }
